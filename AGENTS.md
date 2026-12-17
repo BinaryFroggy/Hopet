@@ -210,3 +210,17 @@ WIP                                # 不接受 WIP 提交
 ## 6. 与 `CLAUDE.md` 的关系
 
 `CLAUDE.md` 通过 `@AGENTS.md` 引用本文件。规则改动只在本文件进行，`CLAUDE.md` 不得追加内容。
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on `acc-aqt/Hopet`, managed via the `gh` CLI. See `DevDocs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `DevDocs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context, rooted in `DevDocs/` (`DevDocs/GLOSSARY.md` + `DevDocs/adr/`). See `DevDocs/agents/domain.md`.
