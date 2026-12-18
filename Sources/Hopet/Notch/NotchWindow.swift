@@ -33,20 +33,14 @@ public final class NotchWindowController {
     private var window: NotchWindow?
     private let registry: SessionRegistry
     private let inputCoordinator: InputCoordinator
-    /// Injects the "user closed the Dynamic Island" side effect: SceneRouter writes `notch.enabled = false`
-    /// to UserDefaults; the controller never touches UserDefaults itself, avoiding a loop with SceneRouter's
-    /// subscription chain.
-    private let onUserRequestedClose: () -> Void
     private var currentLayout: NotchDetector.Layout?
 
     public init(
         registry: SessionRegistry,
-        inputCoordinator: InputCoordinator,
-        onUserRequestedClose: @escaping () -> Void
+        inputCoordinator: InputCoordinator
     ) {
         self.registry = registry
         self.inputCoordinator = inputCoordinator
-        self.onUserRequestedClose = onUserRequestedClose
     }
 
     public func show() {
@@ -80,9 +74,6 @@ public final class NotchWindowController {
                 self?.inputCoordinator.resolveAskUser(
                     sessionId: sid, requestId: rid, answers: answers, cancel: cancel
                 )
-            },
-            onCloseNotch: { [weak self] in
-                self?.onUserRequestedClose()
             },
             onPresentationChange: { [weak self] presentation in
                 self?.applyPresentation(presentation)

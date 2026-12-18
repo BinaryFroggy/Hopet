@@ -49,7 +49,6 @@ public struct NotchView: View {
     let layout: NotchDetector.Layout
     let onResolvePermission: (_ sessionId: String, _ requestId: String, _ decision: String, _ reason: String?) -> Void
     let onResolveAskUser: (_ sessionId: String, _ requestId: String, _ answers: [String: String], _ cancel: Bool) -> Void
-    let onCloseNotch: () -> Void
     let onPresentationChange: (NotchPresentation) -> Void
 
     @State private var completedSuppressed: String? = nil
@@ -66,14 +65,12 @@ public struct NotchView: View {
         layout: NotchDetector.Layout,
         onResolvePermission: @escaping (String, String, String, String?) -> Void,
         onResolveAskUser: @escaping (String, String, [String: String], Bool) -> Void,
-        onCloseNotch: @escaping () -> Void,
         onPresentationChange: @escaping (NotchPresentation) -> Void
     ) {
         self.registry = registry
         self.layout = layout
         self.onResolvePermission = onResolvePermission
         self.onResolveAskUser = onResolveAskUser
-        self.onCloseNotch = onCloseNotch
         self.onPresentationChange = onPresentationChange
     }
 
@@ -290,8 +287,7 @@ public struct NotchView: View {
                 pending: pp,
                 onResolve: { decision, reason in
                     onResolvePermission(session.id, pp.requestId, decision, reason)
-                },
-                onClose: onCloseNotch
+                }
             )
         case let .planApproval(session, pp):
             NotchPlanApprovalCard(
@@ -299,8 +295,7 @@ public struct NotchView: View {
                 pending: pp,
                 onResolve: { decision, reason in
                     onResolvePermission(session.id, pp.requestId, decision, reason)
-                },
-                onClose: onCloseNotch
+                }
             )
         case let .askUser(session, ask):
             NotchAskUserCard(
@@ -308,13 +303,11 @@ public struct NotchView: View {
                 pending: ask,
                 onSubmit: { answers, cancel in
                     onResolveAskUser(session.id, ask.requestId, answers, cancel)
-                },
-                onClose: onCloseNotch
+                }
             )
         case let .completed(session):
             NotchCompletedSummaryCard(
-                session: session,
-                onClose: onCloseNotch
+                session: session
             )
             .background(
                 GeometryReader { proxy in
@@ -335,8 +328,7 @@ public struct NotchView: View {
         case let .details(session):
             NotchDetailsCard(
                 session: session,
-                pet: registry.pet,
-                onClose: onCloseNotch
+                pet: registry.pet
             )
         }
     }

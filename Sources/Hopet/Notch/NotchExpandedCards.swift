@@ -8,8 +8,6 @@ struct NotchCardHeader: View {
     let accent: Color
     let title: String
     let subtitle: String?
-    let onClose: () -> Void
-    var showsCloseButton: Bool = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -28,16 +26,6 @@ struct NotchCardHeader: View {
                 }
             }
             Spacer(minLength: 8)
-            if showsCloseButton {
-                Button(action: onClose) {
-                    Image(systemName: "xmark.circle.fill")
-                        .symbolRenderingMode(.hierarchical)
-                        .font(.system(size: 18))
-                        .foregroundStyle(.white.opacity(0.7))
-                }
-                .buttonStyle(.plain)
-                .help("Close Dynamic Island")
-            }
         }
     }
 }
@@ -48,15 +36,13 @@ struct NotchPermissionCard: View {
     let session: Session
     let pending: PendingPermission
     let onResolve: (_ decision: String, _ reason: String?) -> Void
-    let onClose: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             NotchCardHeader(
                 accent: .orange,
                 title: "Permission · \(pending.toolName)",
-                subtitle: session.displayTitle,
-                onClose: onClose
+                subtitle: session.displayTitle
             )
 
             if pending.details.isEmpty {
@@ -86,15 +72,13 @@ struct NotchPlanApprovalCard: View {
     let session: Session
     let pending: PendingPermission
     let onResolve: (_ decision: String, _ reason: String?) -> Void
-    let onClose: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             NotchCardHeader(
                 accent: Color(red: 0.49, green: 0.78, blue: 0.96),
                 title: "Plan Review",
-                subtitle: session.displayTitle,
-                onClose: onClose
+                subtitle: session.displayTitle
             )
 
             ScrollView {
@@ -131,7 +115,6 @@ struct NotchAskUserCard: View {
     let session: Session
     let pending: PendingAskUser
     let onSubmit: (_ answers: [String: String], _ cancel: Bool) -> Void
-    let onClose: () -> Void
 
     @State private var index: Int = 0
     @State private var answers: [String: String] = [:]
@@ -151,8 +134,7 @@ struct NotchAskUserCard: View {
             NotchCardHeader(
                 accent: Color(red: 0.96, green: 0.78, blue: 0.36),
                 title: "Awaiting Answer",
-                subtitle: pageIndicator,
-                onClose: onClose
+                subtitle: pageIndicator
             )
 
             if let q = current {
@@ -291,7 +273,6 @@ struct NotchAskUserCard: View {
 struct NotchDetailsCard: View {
     let session: Session?
     let pet: PetInstance
-    let onClose: () -> Void
 
     @State private var now = Date()
 
@@ -300,8 +281,7 @@ struct NotchDetailsCard: View {
             NotchCardHeader(
                 accent: pet.aggregatedState.accentColor,
                 title: title,
-                subtitle: subtitle,
-                onClose: onClose
+                subtitle: subtitle
             )
 
             VStack(alignment: .leading, spacing: 8) {
@@ -344,15 +324,13 @@ struct NotchDetailsCard: View {
 
 struct NotchCompletedSummaryCard: View {
     let session: Session
-    let onClose: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             NotchCardHeader(
                 accent: Color(red: 0.30, green: 0.78, blue: 0.45),
                 title: "Session Complete · \(session.tool.displayName)",
-                subtitle: session.displayTitle,
-                onClose: onClose
+                subtitle: session.displayTitle
             )
 
             Text(session.lastAssistantMessage ?? "—")

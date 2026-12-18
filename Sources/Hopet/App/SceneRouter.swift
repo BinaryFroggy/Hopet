@@ -55,13 +55,7 @@ public final class SceneRouter {
         )
         self.notchController = NotchWindowController(
             registry: registry,
-            inputCoordinator: coordinator,
-            onUserRequestedClose: {
-                // User clicked the close button at the top right of the Dynamic Island: write the persisted setting so the BehaviorTab
-                // switch and the next launch both reflect OFF. The NotificationCenter sink below
-                // receives didChangeNotification and calls hide() to actually close the window.
-                UserDefaults.standard.set(false, forKey: "notch.enabled")
-            }
+            inputCoordinator: coordinator
         )
         self.preferencesController = PreferencesWindowController(
             registry: registry,
@@ -196,7 +190,7 @@ public final class SceneRouter {
     }
 
     /// Binds the Dynamic Island window visibility to UserDefaults `notch.enabled`. The switches on Overview / Behavior
-    /// and the Dynamic Island close button all trigger show/hide by writing this same key - a single source of truth.
+    /// both trigger show/hide by writing this same key - a single source of truth.
     /// `notch.fallbackBarEnabled` is observed too, so the fallback top-bar switch for notchless screens takes effect immediately.
     /// Read once at launch to decide initial visibility, then observe changes via didChangeNotification.
     private func wireNotchVisibility() {
