@@ -2,7 +2,9 @@
 # Build a redistributable Hopet.app bundle and DMG.
 #
 # Usage:
-#   scripts/build-release.sh [VERSION] [--universal]
+#   scripts/build-release.sh [--universal]
+#
+# The version is read from AppInfo.version in Sources/Hopet/App/AppInfo.swift.
 #
 # Output:
 #   dist/Hopet.app
@@ -13,7 +15,7 @@
 # this requires a full Xcode install, not just Command Line Tools.
 #
 # The .app bundle is ad-hoc signed (no Apple Developer ID required). Users
-# will see Gatekeeper warnings on first launch — see the install section
+# will see Gatekeeper warnings on first launch — see "Build from source"
 # of README.md for the workaround.
 
 set -euo pipefail
@@ -21,14 +23,18 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="0.1.0"
+VERSION="$(sed -n 's/.*static let version = "\(.*\)"/\1/p' Sources/Hopet/App/AppInfo.swift)"
 UNIVERSAL=0
 for arg in "$@"; do
     case "$arg" in
         --universal) UNIVERSAL=1 ;;
-        *)           VERSION="$arg" ;;
+        *)           echo "error: unknown argument: $arg" >&2; exit 1 ;;
     esac
 done
+if [ -z "$VERSION" ]; then
+    echo "error: could not read AppInfo.version from Sources/Hopet/App/AppInfo.swift" >&2
+    exit 1
+fi
 
 BUNDLE_ID="com.hopet.app"
 APP_NAME="Hopet"

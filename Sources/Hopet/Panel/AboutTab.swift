@@ -11,7 +11,7 @@ struct AboutTab: View {
                     VStack(spacing: 10) {
                         Text("🦭 HOPET")
                             .font(.system(size: 22, weight: .bold, design: .monospaced))
-                        Text("v0.1.0 · MVP")
+                        Text("v\(AppInfo.version)")
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(.secondary)
                         Text("Maps Claude Code session lifecycle to a desktop pet.")
@@ -19,7 +19,7 @@ struct AboutTab: View {
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: 360)
                             .foregroundStyle(.secondary)
-                        Link("Open feedback", destination: URL(string: "https://github.com/")!)
+                        Link("Open feedback", destination: AppInfo.issuesURL)
                             .font(.system(size: 11, design: .monospaced))
                     }
                     .padding(.vertical, 12)
