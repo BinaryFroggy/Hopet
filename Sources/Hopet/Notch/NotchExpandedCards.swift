@@ -1,9 +1,9 @@
 import SwiftUI
 
-// MARK: - 公共头部
+// MARK: - Shared header
 
-/// 灵动岛展开卡片公共顶栏：状态点 + 标题 + 副标题。
-/// 面板收起统一由 NotchView 顶部的上拉箭头负责，避免同屏出现两个关闭入口。
+/// Shared top bar for expanded Dynamic Island cards: status dot + title + subtitle.
+/// Collapsing is handled solely by the pull-up arrow at the top of NotchView, avoiding two close controls on screen.
 struct NotchCardHeader: View {
     let accent: Color
     let title: String
@@ -36,7 +36,7 @@ struct NotchCardHeader: View {
                         .foregroundStyle(.white.opacity(0.7))
                 }
                 .buttonStyle(.plain)
-                .help("关闭灵动岛")
+                .help("Close Dynamic Island")
             }
         }
     }
@@ -54,15 +54,15 @@ struct NotchPermissionCard: View {
         VStack(alignment: .leading, spacing: 14) {
             NotchCardHeader(
                 accent: .orange,
-                title: "权限请求 · \(pending.toolName)",
+                title: "Permission · \(pending.toolName)",
                 subtitle: session.displayTitle,
                 onClose: onClose
             )
 
             if let cmd = pending.command, !cmd.isEmpty {
-                NotchCommandPreview(label: "命令", text: cmd)
+                NotchCommandPreview(label: "Command", text: cmd)
             } else if let path = pending.filePath, !path.isEmpty {
-                NotchCommandPreview(label: "文件", text: path)
+                NotchCommandPreview(label: "File", text: path)
             }
 
             Spacer(minLength: 0)
@@ -94,13 +94,13 @@ struct NotchPlanApprovalCard: View {
         VStack(alignment: .leading, spacing: 12) {
             NotchCardHeader(
                 accent: Color(red: 0.49, green: 0.78, blue: 0.96),
-                title: "计划评审",
+                title: "Plan Review",
                 subtitle: session.displayTitle,
                 onClose: onClose
             )
 
             ScrollView {
-                Text(pending.plan ?? "（未提供计划正文）")
+                Text(pending.plan ?? "(No plan text provided)")
                     .font(.system(size: 12, weight: .regular, design: .monospaced))
                     .foregroundStyle(.white.opacity(0.85))
                     .textSelection(.enabled)
@@ -113,11 +113,11 @@ struct NotchPlanApprovalCard: View {
             }
 
             HStack(spacing: 10) {
-                Button("继续规划") {
+                Button("Keep Planning") {
                     onResolve("deny", "User wants to keep planning")
                 }
                 .buttonStyle(NotchPillButtonStyle(tint: Color(white: 0.62)))
-                Button("批准执行") {
+                Button("Approve") {
                     onResolve("allow", nil)
                 }
                 .buttonStyle(NotchPillButtonStyle(tint: Color(red: 0.30, green: 0.78, blue: 0.45)))
@@ -137,9 +137,9 @@ struct NotchAskUserCard: View {
 
     @State private var index: Int = 0
     @State private var answers: [String: String] = [:]
-    /// multi-select 暂存：问题 → 已勾选 label 数组（保持点击顺序）。
+    /// multi-select staging: question -> array of checked labels (in click order).
     @State private var selected: [String: [String]] = [:]
-    /// 单问题无 options 时的自由文本暂存。
+    /// Free-text staging for a single question without options.
     @State private var freeText: [String: String] = [:]
 
     private var questions: [AskUserQuestionItem] { pending.questions }
@@ -152,7 +152,7 @@ struct NotchAskUserCard: View {
         VStack(alignment: .leading, spacing: 12) {
             NotchCardHeader(
                 accent: Color(red: 0.96, green: 0.78, blue: 0.36),
-                title: "等待回答",
+                title: "Awaiting Answer",
                 subtitle: pageIndicator,
                 onClose: onClose
             )
@@ -170,7 +170,7 @@ struct NotchAskUserCard: View {
                                 optionRow(for: opt, in: q)
                             }
                         } else {
-                            TextField("输入回答…", text: freeTextBinding(for: q))
+                            TextField("Type an answer…", text: freeTextBinding(for: q))
                                 .textFieldStyle(.plain)
                                 .padding(10)
                                 .background(
@@ -184,14 +184,14 @@ struct NotchAskUserCard: View {
             }
 
             HStack(spacing: 10) {
-                Button("交还终端") { onSubmit([:], true) }
+                Button("Return to Terminal") { onSubmit([:], true) }
                     .buttonStyle(NotchPillButtonStyle(tint: Color(white: 0.62)))
                 Spacer()
                 if !isLast, currentSatisfied {
-                    Button("下一题") { withAnimation(.easeOut(duration: 0.18)) { index += 1 } }
+                    Button("Next") { withAnimation(.easeOut(duration: 0.18)) { index += 1 } }
                         .buttonStyle(NotchPillButtonStyle(tint: Color(red: 0.49, green: 0.78, blue: 0.96)))
                 }
-                Button(isLast ? "提交" : "跳到末页") {
+                Button(isLast ? "Submit" : "Go to Last") {
                     if isLast { submitAll() } else { index = questions.count - 1 }
                 }
                 .buttonStyle(NotchPillButtonStyle(tint: Color(red: 0.30, green: 0.78, blue: 0.45)))
@@ -202,7 +202,7 @@ struct NotchAskUserCard: View {
     }
 
     private var pageIndicator: String {
-        questions.count > 1 ? "第 \(index + 1) / \(questions.count) 题 · \(session.displayTitle)" : session.displayTitle
+        questions.count > 1 ? "Question \(index + 1) / \(questions.count) · \(session.displayTitle)" : session.displayTitle
     }
 
     @ViewBuilder
@@ -307,13 +307,13 @@ struct NotchDetailsCard: View {
             )
 
             VStack(alignment: .leading, spacing: 8) {
-                NotchDetailLine(label: "状态", value: statusText)
+                NotchDetailLine(label: "Status", value: statusText)
                 if let session {
-                    NotchDetailLine(label: "项目", value: session.cwd)
-                    NotchDetailBlock(label: "最近提问", text: session.lastPromptSnippet)
-                    NotchDetailBlock(label: "最近回复", text: session.lastAssistantMessage)
+                    NotchDetailLine(label: "Project", value: session.cwd)
+                    NotchDetailBlock(label: "Last Prompt", text: session.lastPromptSnippet)
+                    NotchDetailBlock(label: "Last Reply", text: session.lastAssistantMessage)
                 } else {
-                    NotchDetailBlock(label: "对话", text: nil)
+                    NotchDetailBlock(label: "Conversation", text: nil)
                 }
             }
         }
@@ -352,7 +352,7 @@ struct NotchCompletedSummaryCard: View {
         VStack(alignment: .leading, spacing: 10) {
             NotchCardHeader(
                 accent: Color(red: 0.30, green: 0.78, blue: 0.45),
-                title: "会话完成 · \(session.tool.displayName)",
+                title: "Session Complete · \(session.tool.displayName)",
                 subtitle: session.displayTitle,
                 onClose: onClose
             )
@@ -367,7 +367,7 @@ struct NotchCompletedSummaryCard: View {
     }
 }
 
-// MARK: - 小组件
+// MARK: - Small components
 
 private struct NotchDetailLine: View {
     let label: String
@@ -418,7 +418,7 @@ private struct NotchDetailBlock: View {
     }
 }
 
-/// 命令 / 文件路径预览块。等宽字体、半透明描边，避免长命令被默认字体撑形。
+/// Command / file path preview block. Monospaced font with a translucent stroke, so long commands don't distort the default font layout.
 private struct NotchCommandPreview: View {
     let label: String
     let text: String
@@ -443,7 +443,7 @@ private struct NotchCommandPreview: View {
     }
 }
 
-/// 灵动岛卡片专用按钮样式：胶囊背景 + 白字 + 轻按压反馈。tint 决定主色。
+/// Button style for Dynamic Island cards: capsule background + white text + light press feedback. tint sets the main color.
 struct NotchPillButtonStyle: ButtonStyle {
     let tint: Color
 

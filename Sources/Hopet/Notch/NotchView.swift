@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// 灵动岛展开内容的语义来源。任一非 nil 即触发下拉展开；优先级与 SessionBubbleView 一致：
-/// permission/planApproval > askUser > completed。所有判定基于 registry 的派生状态，
-/// 没有自带状态机——pendingPermission 被 PermissionPrompter 清空后，reason 自动消失，
-/// SwiftUI 重算 → 灵动岛回到 collapsed。
+/// Semantic source for the Dynamic Island's expanded content. Any non-nil value triggers expansion; priority matches SessionBubbleView:
+/// permission/planApproval > askUser > completed. All decisions derive from registry state;
+/// there is no separate state machine: once PermissionPrompter clears pendingPermission, the reason disappears,
+/// SwiftUI recomputes, and the Dynamic Island returns to collapsed.
 public enum ExpandReason: Equatable {
     case permission(Session, PendingPermission)
     case planApproval(Session, PendingPermission)
@@ -17,8 +17,8 @@ public enum NotchPresentation: Equatable {
     case expanded(height: CGFloat)
 }
 
-/// 派生当前展开理由。`completedSuppressedSessionId` 用来配合"会话结束摘要 3s 后自动收起"
-/// ——卡片自行用 Task.sleep 通知容器把该 session id 加入抑制集合，下一次重算就跳过 completed。
+/// Derives the current expansion reason. `completedSuppressedSessionId` supports "auto-collapse the session summary after 3s":
+/// the card uses Task.sleep to ask the container to add that session id to the suppression set, so the next recompute skips completed.
 @MainActor
 public func currentExpandReason(
     registry: SessionRegistry,
@@ -42,8 +42,8 @@ public func currentExpandReason(
     return nil
 }
 
-/// 灵动岛 SwiftUI 视图。`collapsed` 顶条 28pt、`expanded` 下拉卡片占 layout.expandedRect。
-/// 窗口尺寸切换由 `onPresentationChange` 上报给 NotchWindowController 完成。
+/// Dynamic Island SwiftUI view. `collapsed` is a 28pt top bar; `expanded` is a drop-down card occupying layout.expandedRect.
+/// Window size changes are reported to NotchWindowController via `onPresentationChange`.
 public struct NotchView: View {
     @ObservedObject var registry: SessionRegistry
     let layout: NotchDetector.Layout
@@ -165,7 +165,7 @@ public struct NotchView: View {
         }
         .onChange(of: completedSessionId) { _, newValue in
             guard let newValue else { return }
-            // Pet 的 completed 态 2s 后会回 idle；刘海完成摘要需要独立停留 3s。
+            // The pet's completed state returns to idle after 2s; the notch completion summary needs to stay for its own 3s.
             completedSuppressed = nil
             completedHeldSessionId = newValue
             userCollapsedReasonIdentity = nil
@@ -236,7 +236,7 @@ public struct NotchView: View {
                 .foregroundStyle(.white.opacity(0.74))
         }
         .buttonStyle(.plain)
-        .help("收起面板")
+        .help("Collapse")
     }
 
     // MARK: - Collapsed
@@ -267,7 +267,7 @@ public struct NotchView: View {
                             .foregroundStyle(.white.opacity(0.72))
                     }
                     .buttonStyle(.plain)
-                    .help("展开详情")
+                    .help("Show Details")
                 }
             }
             .frame(maxWidth: .infinity, minHeight: layout.collapsedStripHeight, maxHeight: layout.collapsedStripHeight)
@@ -325,7 +325,7 @@ public struct NotchView: View {
                 }
             )
             .task(id: session.id) {
-                // 摘要展示 ~3s 后自动抑制，让下一次 mutation 重算把展开收回去。
+                // Auto-suppress after the summary shows for ~3s, so the next mutation recompute collapses the expansion.
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
                 completedSuppressed = session.id
                 if completedHeldSessionId == session.id {
