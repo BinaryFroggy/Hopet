@@ -212,6 +212,24 @@ folder or ZIP archive containing `pet.json` plus `spritesheet.png` or
 `spritesheet.webp`. The imported theme lands in `~/.hopet/themes/<id>/`
 and is selectable alongside Hopi.
 
+### Hook debug log
+
+`hopet-emit` writes nothing to disk by default. To troubleshoot hook
+delivery, start Claude Code with `HOPET_EMIT_DEBUG=1` in its environment
+(for example `HOPET_EMIT_DEBUG=1 claude`); every hook then appends its
+event envelope, terminal environment, and tty lookup to
+`~/.hopet/logs/emit-debug.log`. The envelope contains prompts and tool
+input, so the file is created readable and writable only by you (mode
+0600), and an existing log is tightened to 0600. Delete it when you are
+done.
+
+Older versions wrote this log on every hook, with default file
+permissions. If you ran one, remove the leftover file:
+
+```bash
+rm -f ~/.hopet/logs/emit-debug.log
+```
+
 ## Build from source
 
 Requirements: macOS 14+, Swift 5.10+ (Command Line Tools is enough).

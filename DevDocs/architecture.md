@@ -834,6 +834,8 @@ The raw JSON of hook input may contain sensitive data such as the **full prompt,
 
 Debug logs, if a user-facing log level is added later, may record a truncated subset of payload fields; the menu bar must show a red debug badge to warn the user that sensitive data is currently being recorded.
 
+**Exception: `hopet-emit` troubleshooting log.** `hopet-emit` writes nothing to disk by default. When the hook process environment contains `HOPET_EMIT_DEBUG=1`, it appends each outgoing envelope (which includes payload fields such as the prompt and tool input) plus terminal-detection diagnostics to `~/.hopet/logs/emit-debug.log`. The file is opened with mode 0600 and re-tightened to 0600 on every write. This is a developer opt-in set outside the app, so it carries no menu bar badge.
+
 ### 10.4 Permissions
 
 - **Permission / AskUserQuestion answers**: go entirely through the synchronous hook socket reply channel and **require no macOS permissions** (no dependency on Accessibility / Automation).

@@ -74,6 +74,10 @@ if args.help {
 
     On any failure (socket missing, write error, invalid input, filter mismatch),
     exits 0 silently to avoid blocking the parent AI hook.
+
+    Environment:
+      HOPET_EMIT_DEBUG=1  append each envelope (including prompts and tool
+                          input) to ~/.hopet/logs/emit-debug.log, mode 0600
     """
     print(text)
     exit(0)
@@ -458,7 +462,8 @@ guard let envelopeData = try? JSONSerialization.data(withJSONObject: envelope, o
 }
 
 // Debug log: append each emitted envelope to ~/.hopet/logs/emit-debug.log, for troubleshooting where hook stderr isn't visible.
-do {
+// Opt-in only: envelopes carry prompts and tool input. See architecture.md §10.3.2.
+if env["HOPET_EMIT_DEBUG"] == "1" {
     let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
     let logDir = home + "/.hopet/logs"
     try? FileManager.default.createDirectory(atPath: logDir, withIntermediateDirectories: true)
@@ -479,14 +484,14 @@ do {
         line += "    \(entry)\n"
     }
     line += "  envelope: " + (String(data: envelopeData, encoding: .utf8) ?? "<bin>") + "\n"
-    if let data = line.data(using: .utf8) {
-        if let fh = FileHandle(forWritingAtPath: logPath) {
-            try? fh.seekToEnd()
-            fh.write(data)
-            try? fh.close()
-        } else {
-            FileManager.default.createFile(atPath: logPath, contents: data)
-        }
+    // open(2) applies 0600 at creation, so the file is never briefly readable by others;
+    // fchmod also tightens a log left behind by older versions that wrote it with default permissions.
+    let logFd = open(logPath, O_WRONLY | O_CREAT | O_APPEND, 0o600)
+    if logFd >= 0 {
+        fchmod(logFd, 0o600)
+        let fh = FileHandle(fileDescriptor: logFd, closeOnDealloc: true)
+        fh.write(Data(line.utf8))
+        try? fh.close()
     }
 }
 
