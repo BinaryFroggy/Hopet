@@ -1,9 +1,9 @@
 import Foundation
 
-/// 架构文档 §8.4.2 / §8.5 中给出的 hook 注册项。所有路径均通过 ~/.hopet/bin/hopet-emit。
+/// Hook registrations as given in architecture doc §8.4.2 / §8.5. All paths go through ~/.hopet/bin/hopet-emit.
 enum HookScriptTemplates {
-    /// Hopet 注入到 ~/.claude/settings.json `hooks` 字典里的全部条目。
-    /// 每个 key 对应一组 [{ "hooks": [{ "type": "command", "command": "..." }] }]。
+    /// All entries Hopet injects into the `hooks` dictionary of ~/.claude/settings.json.
+    /// Each key maps to a list of [{ "hooks": [{ "type": "command", "command": "..." }] }].
     static func claudeHooks(emitPath: String) -> [String: [[String: Any]]] {
         func entry(_ command: String) -> [String: Any] {
             ["hooks": [["type": "command", "command": command]]]
@@ -29,8 +29,8 @@ enum HookScriptTemplates {
             "PostToolUseFailure": [
                 entry("\(emitPath) --tool claude-code --event error")
             ],
-            // 权限请求只走 PermissionRequest；不要重复在 Notification 上再发 permission_ask，
-            // 否则一个权限事件会触发两次 popup（且 Notification 输出不被 Claude 当作决策回写）。
+            // Permission requests go only through PermissionRequest; don't also send permission_ask on Notification,
+            // or one permission event triggers two popups (and Notification output isn't treated by Claude as a decision write-back).
             "PermissionRequest": [
                 entry("\(emitPath) --tool claude-code --event permission_ask")
             ],
@@ -43,17 +43,17 @@ enum HookScriptTemplates {
         ]
     }
 
-    /// Hopet 注入到 ~/.codex/hooks.json `hooks` 字典里的全部条目（架构文档 §8.5）。
+    /// All entries Hopet injects into the `hooks` dictionary of ~/.codex/hooks.json (architecture doc §8.5).
     ///
-    /// Codex CLI 0.129.0-alpha 起公开了与 Claude Code 几乎一致的细粒度生命周期 hook
-    /// （`[features] codex_hooks = true` 启用，文件 `~/.codex/hooks.json`）。共 6 个事件，
-    /// 无 SessionEnd / AskUserQuestion / PostToolUseFailure / StopFailure，因此映射比 Claude 精简。
+    /// Since 0.129.0-alpha, Codex CLI exposes fine-grained lifecycle hooks nearly identical to Claude Code's
+    /// (enabled via `[features] codex_hooks = true`, file `~/.codex/hooks.json`). There are 6 events in total,
+    /// with no SessionEnd / AskUserQuestion / PostToolUseFailure / StopFailure, so the mapping is leaner than Claude's.
     static func codexHooks(emitPath: String) -> [String: [[String: Any]]] {
         func entry(_ command: String, timeout: Int) -> [String: Any] {
             ["hooks": [["type": "command", "command": command, "timeout": timeout]]]
         }
-        // PermissionRequest 走双向同步回包，用户可能长时间不点。Codex 跟 Claude 一样
-        // 把 hook timeout 当上限——给一个足够大的值让用户自由决策；其它非阻塞 hook 30s 够用。
+        // PermissionRequest uses a bidirectional synchronous reply, and the user may not click for a long time. Like Claude, Codex
+        // treats the hook timeout as an upper bound - give it a large value so the user can decide freely; 30s is enough for other non-blocking hooks.
         let permissionTimeout = 590
         let stateTimeout = 30
         return [
@@ -78,11 +78,11 @@ enum HookScriptTemplates {
         ]
     }
 
-    /// 区分 "Hopet 写的" 与 "用户写的" 的标记字符串。卸载时用它筛选 hopet-emit 命令。
+    /// Marker string distinguishing "written by Hopet" from "written by the user". Used to filter hopet-emit commands on uninstall.
     static let hopetMarker = "/.hopet/bin/hopet-emit"
 
-    /// `~/.codex/config.toml` 里旧版 `[notify]` 块的起止标记。v0.2 起 Codex 走 hooks.json，
-    /// install 时顺手清掉历史 notify 注入，避免一个 stop 事件被 notify + hooks.json 双发。
+    /// Start/end markers of the legacy `[notify]` block in `~/.codex/config.toml`. Since v0.2 Codex uses hooks.json;
+    /// install also removes the old notify injection so a stop event isn't sent twice via notify + hooks.json.
     static let codexNotifyBlockBegin = "# >>> hopet-managed >>>"
     static let codexNotifyBlockEnd = "# <<< hopet-managed <<<"
 }

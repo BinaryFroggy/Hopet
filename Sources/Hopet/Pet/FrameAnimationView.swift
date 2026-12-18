@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// 帧动画 dispatcher：按 `FrameAnimation` 类型分发到 Bundle PNG、GIF 或 Codex 图集渲染器。
-/// 调用方（如 PetStageView）API 形态保持不变。
+/// Frame animation dispatcher: routes by `FrameAnimation` kind to the Bundle PNG, GIF or Codex atlas renderer.
+/// The API shape for callers (e.g. PetStageView) stays unchanged.
 /// See preferences.md §6.2.
 struct FrameAnimationView: View {
     let animation: FrameAnimation
@@ -19,8 +19,8 @@ struct FrameAnimationView: View {
     }
 }
 
-/// Codex pet 的图集渲染器。读取连续的可见帧，并保留 v2 定义的逐帧时长；不在导入时转码 GIF，
-/// 这样保留了原始透明通道并避免额外的磁盘副本。
+/// Atlas renderer for Codex pets. Reads consecutive visible frames and keeps v2's per-frame durations; it doesn't transcode to GIF at import,
+/// which preserves the original alpha channel and avoids an extra copy on disk.
 private struct CodexPetSpriteSheetView: View {
     let url: URL
     let row: CodexPetAnimation
@@ -49,7 +49,7 @@ private struct CodexPetSpriteSheetView: View {
     }
 }
 
-/// 内置主题用：从 Bundle.module 子目录加载 PNG 帧序列，按文件名排序作为帧。
+/// For built-in themes: loads a PNG frame sequence from a Bundle.module subdirectory, ordered by file name.
 private struct BundleFrameRenderer: View {
     let directory: String
     let fps: Double
@@ -72,7 +72,7 @@ private struct BundleFrameRenderer: View {
     }
 
     private var frameDuration: TimeInterval {
-        // fps=0 或负值会让 TimelineView 死循环；统一夹到 1。
+        // fps=0 or negative would make TimelineView loop forever; clamp to 1.
         1 / max(fps, 1)
     }
 }

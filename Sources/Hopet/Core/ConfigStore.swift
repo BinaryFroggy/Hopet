@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 
-/// 偏好的运行时容器：持有 `HopetConfig` 当前值，写入即自动落盘。
+/// Runtime container for preferences: holds the current `HopetConfig` and persists on every write.
 /// See preferences.md §6.2.
 @MainActor
 public final class ConfigStore: ObservableObject {
@@ -11,8 +11,8 @@ public final class ConfigStore: ObservableObject {
         self.current = initial
     }
 
-    /// 用闭包修改 config 并落盘；值无变化时跳过。落盘失败不回滚内存值
-    /// （AGENTS.md §2.3：错误处理仅在系统边界）。
+    /// Mutates the config via a closure and persists it; skipped when the value is unchanged. A failed write
+    /// does not roll back the in-memory value (AGENTS.md §2.3: error handling only at system boundaries).
     public func update(_ mutate: (inout HopetConfig) -> Void) {
         var next = current
         mutate(&next)

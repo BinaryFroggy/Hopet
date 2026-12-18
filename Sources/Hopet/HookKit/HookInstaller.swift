@@ -1,6 +1,6 @@
 import Foundation
 
-/// 把 Hopet 的 hook 注册项 merge 到用户 `~/.claude/settings.json` 与 `~/.codex/config.toml`。
+/// Merges Hopet's hook registrations into the user's `~/.claude/settings.json` and `~/.codex/config.toml`.
 public final class HookInstaller {
     public init() {}
 
@@ -14,7 +14,7 @@ public final class HookInstaller {
             .appendingPathComponent(".codex/hooks.json")
     }
 
-    /// 仅在 install/uninstall 时用于清理历史 `[notify]` 块；不再作为事件源。
+    /// Only used during install/uninstall to clean up the legacy `[notify]` block; no longer an event source.
     private var codexConfig: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".codex/config.toml")
@@ -74,7 +74,7 @@ public final class HookInstaller {
 
         for (key, hopetItems) in hopetEntries {
             var existing = (hooks[key] as? [Any]) ?? []
-            // 移除原先 Hopet 写过的同 key 条目，避免重复 append。
+            // Remove entries Hopet previously wrote under the same key to avoid duplicate appends.
             existing = existing.filter { !isHopetEntry($0) }
             existing.append(contentsOf: hopetItems)
             hooks[key] = existing
@@ -137,9 +137,9 @@ public final class HookInstaller {
 
     // MARK: - Codex
     //
-    // Codex CLI 0.129.0+ 用 `~/.codex/hooks.json` 注册生命周期 hook（需 features.codex_hooks）。
-    // 安装时顺手清掉 config.toml 里 v0.1 留下的 [notify] 块，避免 stop 事件双发触发两次
-    // completed 切换。See DevDocs/hooks-and-priority.md.
+    // Codex CLI 0.129.0+ registers lifecycle hooks via `~/.codex/hooks.json` (requires features.codex_hooks).
+    // Install also removes the [notify] block left in config.toml by v0.1, so a stop event isn't sent twice, triggering two
+    // completed transitions. See DevDocs/hooks-and-priority.md.
 
     private func installCodex() throws -> URL {
         try FileManager.default.createDirectory(at: codexHooksFile.deletingLastPathComponent(),
@@ -161,15 +161,15 @@ public final class HookInstaller {
         let data = try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: codexHooksFile, options: .atomic)
 
-        // 迁移：剔除 v0.1 在 config.toml 中写的 [notify] 块。
+        // Migration: strip the [notify] block v0.1 wrote into config.toml.
         stripLegacyCodexNotify()
 
         return codexHooksFile
     }
 
     private func uninstallCodex() throws -> URL {
-        // 同时清 hooks.json 中 Hopet 条目与 config.toml 历史 notify 块——卸载语义是
-        // "把 Hopet 之前留下的 codex 接入全部撤掉"，两条路径都要兜底。
+        // Clear both Hopet entries in hooks.json and the legacy notify block in config.toml - uninstall means
+        // "remove every codex integration Hopet left behind", so both paths need covering.
         stripLegacyCodexNotify()
 
         guard var json = try? readCodexHooks(),
@@ -192,7 +192,7 @@ public final class HookInstaller {
             json["hooks"] = hooks
         }
         if json.isEmpty {
-            // 整个 hooks.json 只剩 Hopet 时直接删除文件，避免留空对象。
+            // If only Hopet entries remain in hooks.json, delete the file instead of leaving an empty object.
             try? FileManager.default.removeItem(at: codexHooksFile)
         } else {
             let data = try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
@@ -207,8 +207,8 @@ public final class HookInstaller {
         return json
     }
 
-    /// 清掉 `~/.codex/config.toml` 中 hopet 历史注入的 `[notify]` 块。文件本身不一定
-    /// 存在（v0.1 没装过 Hopet 的用户），不存在就静默跳过。
+    /// Removes the `[notify]` block hopet previously injected into `~/.codex/config.toml`. The file may not
+    /// exist (users who never installed Hopet in v0.1); skip silently if it doesn't.
     private func stripLegacyCodexNotify() {
         guard let existing = try? String(contentsOf: codexConfig) else { return }
         guard existing.contains(HookScriptTemplates.codexNotifyBlockBegin) else { return }
@@ -238,14 +238,14 @@ public final class HookInstaller {
 
         var candidates: [URL] = []
 
-        // 1. swift run 场景：与 Hopet 可执行文件同目录（最稳的来源）。
+        // 1. swift run: same directory as the Hopet executable (most reliable source).
         if let exe = Bundle.main.executableURL {
             candidates.append(exe.deletingLastPathComponent().appendingPathComponent("hopet-emit"))
         }
-        // 2. 标准 .app bundle 场景。
+        // 2. Standard .app bundle.
         candidates.append(Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("hopet-emit"))
         candidates.append(Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/hopet-emit"))
-        // 3. 当前工作目录下 SPM 默认输出位置（dev 直跑兜底）。
+        // 3. SPM default output under the current working directory (fallback for running directly in dev).
         let cwd = fm.currentDirectoryPath
         for arch in ["arm64-apple-macosx", "x86_64-apple-macosx"] {
             for cfg in ["debug", "release"] {

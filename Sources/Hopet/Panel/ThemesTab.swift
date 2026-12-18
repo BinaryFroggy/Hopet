@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 宠物管理：列出已安装主题、Apply / Delete、上传自定义主题。
+/// Pet management: list installed themes, Apply / Delete, upload custom themes.
 /// See preferences.md §3 / §5.3 / §11.6.
 struct ThemesTab: View {
     @ObservedObject var themes: ThemeStore
@@ -133,7 +133,7 @@ private struct ThemeRow: View {
     }
 }
 
-/// 主题预览方块：取 idle 动画的首帧渲染（无 idle 时按 PetState 优先级回落）。
+/// Theme preview tile: renders the first frame of the idle animation (falls back by PetState priority when idle is missing).
 private struct ThemePreviewTile: View {
     @Environment(\.colorScheme) private var colorScheme
     let theme: ThemePackage
@@ -177,9 +177,9 @@ private struct ThemeImportSheet: View {
     @State private var gifs: [PetState: URL] = [:]
     @State private var codexPet: CodexPetPackage?
     @State private var errorMessage: String?
-    /// 文件夹/压缩包扫描留下的提示与告警（成功也可能伴随警告，例如同 state 多个候选）。
+    /// Hints and warnings left by the folder/archive scan (a success may still carry warnings, e.g. multiple candidates for one state).
     @State private var scanIssues: [String] = []
-    /// 解压 zip 时的临时目录，sheet 关闭时一并清理。
+    /// Temporary directory used when unzipping; cleaned up when the sheet closes.
     @State private var temporaryRoot: URL?
 
     var body: some View {
@@ -263,7 +263,7 @@ private struct ThemeImportSheet: View {
 
     @ViewBuilder
     private var statusFooter: some View {
-        // 三段优先级：error > scanIssues > missing 提示
+        // Three-level priority: error > scanIssues > missing hint
         if let errorMessage {
             VStack(alignment: .leading, spacing: 4) {
                 Text(errorMessage)
@@ -326,14 +326,14 @@ private struct ThemeImportSheet: View {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.folder, .zip]
-        // macOS Sonoma 起 .folder + .zip 同时允许时面板默认拒绝目录；显式 enable。
+        // Since macOS Sonoma the panel rejects directories by default when both .folder and .zip are allowed; enable explicitly.
         panel.treatsFilePackagesAsDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         applyScan(url: url)
     }
 
     private func applyScan(url: URL) {
-        // 重新扫描前清理并清空上一次来源，避免失败后 Import 指向已删除的 zip staging 或旧文件夹。
+        // Clean up and clear the previous source before rescanning, so a failed scan can't leave Import pointing at a deleted zip staging dir or an old folder.
         cleanupTemporary()
         codexPet = nil
         gifs = [:]
@@ -344,7 +344,7 @@ private struct ThemeImportSheet: View {
             if let codexPet = scan.codexPet {
                 self.codexPet = codexPet
             } else {
-                // 当前扫描结果成为唯一来源，不保留已清理 staging 中的旧 GIF URL。
+                // The current scan result becomes the only source; don't keep old GIF URLs from a cleaned-up staging dir.
                 for (state, src) in scan.gifs {
                     gifs[state] = src
                 }
@@ -355,7 +355,7 @@ private struct ThemeImportSheet: View {
                 name = scan.suggestedName
             }
             if scan.codexPet == nil, !scan.missing.isEmpty {
-                // 不是 fatal——missing 在 footer 已有专门提示位，但仍把当前文件夹缺哪几个写进 issues。
+                // Not fatal: the footer has a dedicated slot for missing items, but still record which ones this folder lacks in issues.
                 scanIssues.insert(
                     "Folder/archive is missing: \(scan.missing.map(\.rawValue).joined(separator: ", "))",
                     at: 0
@@ -374,7 +374,7 @@ private struct ThemeImportSheet: View {
     }
 }
 
-/// "?" popover 内容：说明文件夹/压缩包导入需要准备的资源与命名规则。
+/// "?" popover content: explains the assets and naming rules needed for folder/archive import.
 private struct ThemeImportHelpContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -433,7 +433,7 @@ private struct ThemeImportHelpContent: View {
     }
 }
 
-/// 导入 Codex pet 后替代 8 个 GIF 槽，明确显示将保留其原始图集。
+/// Replaces the 8 GIF slots after importing a Codex pet, making clear its original atlas will be kept.
 private struct CodexPetImportSummary: View {
     let pet: CodexPetPackage
 
@@ -457,10 +457,10 @@ private struct CodexPetImportSummary: View {
     }
 }
 
-/// 单个 PetState 的 GIF 拖拽 / 选择槽。
-/// 由于 `pickFile()` 立即弹 `NSOpenPanel` modal 接管鼠标事件，原生 `isPressed` 在松开前
-/// 就被截断，按下动效几乎渲染不到一帧。这里用 `flashPressed` + 延迟一次 RunLoop 再弹 panel
-/// 的方式手动 flash 按下视觉。
+/// GIF drag-and-drop / picker slot for a single PetState.
+/// Because `pickFile()` immediately opens a modal `NSOpenPanel` that takes over mouse events, the native `isPressed`
+/// is cut off before release and the press effect barely renders a single frame. So we flash the pressed look manually
+/// with `flashPressed` and open the panel one RunLoop turn later.
 private struct PixelDropSlot: View {
     let state: PetState
     @Binding var gifURL: URL?
@@ -506,9 +506,9 @@ private struct PixelDropSlot: View {
     }
 
     private func handleTap() {
-        // 1. 立即点亮按下视觉。
+        // 1. Light up the pressed look immediately.
         withAnimation(.linear(duration: 0.06)) { flashPressed = true }
-        // 2. 等一拍让按下帧先渲染，再回弹 + 弹出 NSOpenPanel。
+        // 2. Wait one tick so the pressed frame renders, then release + open NSOpenPanel.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
             withAnimation(.linear(duration: 0.12)) { flashPressed = false }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
@@ -529,9 +529,9 @@ private struct PixelDropSlot: View {
     }
 }
 
-/// PixelDropSlot 专用按钮样式：整个 chrome 区域接受点击；按下时整槽下沉、accent 切到
-/// `lemon` 亮色 + 描边加粗，与 `PixelButtonStyle` 的"按入"语言同源但更夸张，
-/// 避免 modal 弹出时反馈一闪而过。
+/// Button style dedicated to PixelDropSlot: the whole chrome area is clickable; when pressed the slot sinks, the accent switches to
+/// bright `lemon` and the stroke thickens. Same "press in" language as `PixelButtonStyle` but more pronounced,
+/// so the feedback doesn't vanish in a blink when the modal opens.
 private struct PixelDropSlotButtonStyle: ButtonStyle {
     let accent: Color
     let forcedPressed: Bool

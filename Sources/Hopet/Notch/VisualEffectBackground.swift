@@ -1,12 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// SwiftUI 包装的 `NSVisualEffectView`，给灵动岛 collapsed 顶条与 expanded 卡片
-/// 共用的 macOS 系统磨玻璃背板。
+/// SwiftUI wrapper around `NSVisualEffectView`, providing the macOS frosted-glass backdrop shared by
+/// the Dynamic Island's collapsed top bar and expanded cards.
 ///
-/// 用 `.hudWindow` material + `.behindWindow` blendingMode 拿到偏黑色的 HUD 风
-/// 模糊，比 `Color.black.opacity(0.85)` 在浅色桌面下更耐看，也保留 macOS 系统
-/// 视觉一致性。`cornerRadius` 在外层 SwiftUI `.animation` 触发时随状态切换。
+/// Uses the `.hudWindow` material + `.behindWindow` blendingMode for a dark HUD-style
+/// blur, which looks better than `Color.black.opacity(0.85)` on light desktops and keeps macOS system
+/// visual consistency. `cornerRadius` changes with state when the outer SwiftUI `.animation` fires.
 struct VisualEffectBackground: NSViewRepresentable {
     let material: NSVisualEffectView.Material
     let blendingMode: NSVisualEffectView.BlendingMode

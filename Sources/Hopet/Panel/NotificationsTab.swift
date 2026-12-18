@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 通知偏好。所有 Toggle 用 PixelToggle，与气泡同语言。
+/// Notification preferences. Every toggle uses PixelToggle, matching the bubble visual language.
 /// See preferences.md §11.6.
 struct NotificationsTab: View {
     @AppStorage("notifications.permissionPrompt") private var permissionPrompt: Bool = true

@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-/// 单个 session 或聚合后的宠物状态。rawValue 与 manifest.json 中 animation key 一一对应。
+/// Pet state for a single session or after aggregation. rawValue maps 1:1 to animation keys in manifest.json.
 public enum PetState: String, Codable, CaseIterable, Hashable, Sendable {
     case idle
     case thinking
@@ -12,7 +12,7 @@ public enum PetState: String, Codable, CaseIterable, Hashable, Sendable {
     case completed
     case errorInterrupted = "error-interrupted"
 
-    /// 优先级数字。越小越优先（详见 hooks-and-priority.md §2）。
+    /// Priority number. Lower wins (see hooks-and-priority.md §2).
     public var priority: Int {
         switch self {
         case .askUser:          return 0
@@ -26,7 +26,7 @@ public enum PetState: String, Codable, CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// 无 emoji 的状态文字（气泡 UI 用，色彩由独立的状态色圆点承担，不需要再夹带表情）。
+    /// Emoji-free state text (for bubble UI; color is carried by a separate status dot, so no emoji needed).
     public var badgeLabel: String {
         switch self {
         case .idle:             return "Idle"
@@ -40,7 +40,7 @@ public enum PetState: String, Codable, CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// 状态对应的占位 glyph（OverviewTab / ThemePackage fallback 用）。
+    /// Placeholder glyph for the state (used by OverviewTab / ThemePackage fallback).
     public var glyph: String {
         switch self {
         case .idle:             return "💤"
@@ -54,12 +54,12 @@ public enum PetState: String, Codable, CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// v0.1 的占位文字徽章（无动画时直接显示这段文字代替海豹）。
+    /// v0.1 placeholder text badge (shown in place of the seal when there is no animation).
     public var badgeText: String { "\(glyph) \(badgeLabel)" }
 
-    /// 是否处于"用户/工具正在驱动"的进行态。idle / completed / errorInterrupted 是终态/静态。
-    /// 用作 EventRouter 自动清扫躺尸 session 的判据、Session.stateDurationPhrase 的措辞分支、
-    /// 折叠态气泡时间前缀图标的开关，三处共用一个事实之源。
+    /// Whether this is an in-progress state "driven by the user/tool". idle / completed / errorInterrupted are terminal/static.
+    /// Single source of truth for three uses: EventRouter's auto-sweep of dead sessions, the wording branch of Session.stateDurationPhrase,
+    /// and toggling the time-prefix icon in collapsed bubbles.
     public var isRunning: Bool {
         switch self {
         case .thinking, .responding, .toolUse, .askUser, .permissionPrompt: return true
@@ -67,7 +67,7 @@ public enum PetState: String, Codable, CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// 刘海条文案（feature.md §3.1）。
+    /// Notch bar text (feature.md §3.1).
     public var notchCaption: String {
         switch self {
         case .idle:             return "Idle"
@@ -81,9 +81,9 @@ public enum PetState: String, Codable, CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// 状态色（features.md §3.1 颜色映射）。
-    /// 8-bit 像素风：饱和度拉到接近原色，让小气泡左上角的状态方块、permission shield、按钮 tint
-    /// 在白底像素外壳上能"跳"出来。idle / errorInterrupted 仍走中性灰，避免抢戏。
+    /// State color (features.md §3.1 color mapping).
+    /// 8-bit pixel style: saturation pushed close to primary colors so the status square at the bubble's top left, the permission shield and button tints
+    /// "pop" on the white pixel shell. idle / errorInterrupted stay neutral gray to avoid stealing attention.
     public var accentColor: Color {
         switch self {
         case .idle:             return Color(white: 0.55)

@@ -3,10 +3,10 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// 导入用户自定义主题：校验 8 个 PetState GIF 或 Codex pet 图集、复制到 `~/.hopet/themes/<id>/`、写 manifest。
-/// 校验失败整次回滚（删除半成品目录）。See preferences.md §5.3.
+/// Imports a user custom theme: validates 8 PetState GIFs or a Codex pet atlas, copies to `~/.hopet/themes/<id>/`, writes the manifest.
+/// On validation failure the whole import is rolled back (the partial directory is deleted). See preferences.md §5.3.
 public enum UserThemeImporter {
-    /// 用户填写的主题名，加上 8 个 GIF 源 URL 或已校验的 Codex pet 包。
+    /// The theme name entered by the user, plus 8 GIF source URLs or a validated Codex pet package.
     public struct DraftTheme {
         public var name: String
         public var gifs: [PetState: URL]
@@ -19,7 +19,7 @@ public enum UserThemeImporter {
         }
     }
 
-    /// 执行导入。成功返回新主题目录 URL，失败抛错并保证目录已清理。
+    /// Runs the import. Returns the new theme directory URL on success; on failure throws and guarantees the directory is cleaned up.
     @discardableResult
     public static func importTheme(_ draft: DraftTheme) throws -> URL {
         let trimmed = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -60,7 +60,7 @@ public enum UserThemeImporter {
     }
 
     private static func validateGIF(_ url: URL, state: PetState) throws {
-        // UTI 校验：避免改名 .gif 绕过。
+        // UTI check: prevents bypassing by renaming a file to .gif.
         if let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType,
            type != .gif, !type.conforms(to: .gif) {
             throw ImportError.invalidGIF(state, "not a GIF (uti=\(type.identifier))")
@@ -109,18 +109,18 @@ public enum UserThemeImporter {
 
     // MARK: - Directory / Archive scan
 
-    /// 扫描文件夹或 .zip 压缩包，按 PetState rawValue 匹配 GIF 文件。
-    /// 命名匹配在「忽略大小写、忽略 `-`/`_`/空格」后比对，所以
-    /// `idle.gif` / `IDLE.gif` / `tool-use.gif` / `tool_use.gif` / `Tool Use.gif` 都能识别。
+    /// Scans a folder or .zip archive and matches GIF files by PetState rawValue.
+    /// Names are compared after "ignoring case and ignoring `-`/`_`/spaces", so
+    /// `idle.gif` / `IDLE.gif` / `tool-use.gif` / `tool_use.gif` / `Tool Use.gif` are all recognized.
     public struct DirectoryScan {
         public let suggestedName: String
         public let gifs: [PetState: URL]
         public let missing: [PetState]
-        /// 识别到 Codex pet 时不再填 GIF 槽；导入时直接保留原始 PNG / WebP 图集。
+        /// When a Codex pet is detected the GIF slots are not filled; the import keeps the original PNG / WebP atlas as-is.
         public let codexPet: CodexPetPackage?
-        /// 被跳过/警告的文件信息，例如不识别的文件名、扩展名不是 .gif、同一状态出现多个候选。
+        /// Info about skipped/warned files, e.g. unrecognized file names, extensions other than .gif, multiple candidates for one state.
         public let issues: [String]
-        /// 仅在 zip 解压时设置：sheet 关闭时由调用方负责清理（取消则尽快清理临时目录）。
+        /// Only set when unzipping: the caller cleans it up when the sheet closes (on cancel, clean up the temp directory promptly).
         public let temporaryRoot: URL?
     }
 
@@ -164,7 +164,7 @@ public enum UserThemeImporter {
             return scan
         }
 
-        // 收集 root 下所有 .gif 文件（一层目录 + 直接根层；忽略 __MACOSX、隐藏文件）。
+        // Collect all .gif files under root (root level + one directory level; ignore __MACOSX and hidden files).
         let candidates = collectGIFFiles(under: root)
         guard !candidates.isEmpty else {
             throw ImportError.noGIFsInSource
@@ -172,7 +172,7 @@ public enum UserThemeImporter {
 
         var matches: [PetState: URL] = [:]
         var issues: [String] = []
-        // 同一 state 出现多个候选时取第一个，其余记入 issues。
+        // When one state has multiple candidates, take the first and record the rest in issues.
         for url in candidates {
             let normalized = normalize(url.deletingPathExtension().lastPathComponent)
             guard let state = matchState(normalized: normalized) else {
@@ -200,7 +200,7 @@ public enum UserThemeImporter {
         return scan
     }
 
-    /// Codex pet 可以直接位于所选根目录，也可以被打包在单层目录中。
+    /// A Codex pet can sit directly in the selected root, or be packaged inside a single-level directory.
     private static func findCodexPet(under root: URL) throws -> CodexPetPackage? {
         let fm = FileManager.default
         var directories = [root]
@@ -283,8 +283,8 @@ public enum UserThemeImporter {
         path == "spritesheet.png" || path == "spritesheet.webp"
     }
 
-    /// 一层扁平扫描 + 至多一级子目录。压缩包里常有 `themepack/idle.gif` 嵌套，
-    /// 但再深就不再追，避免捡到隔壁 demo 资源。
+    /// A flat scan plus at most one subdirectory level. Archives often nest like `themepack/idle.gif`,
+    /// but we don't go deeper, to avoid picking up unrelated demo assets.
     private static func collectGIFFiles(under root: URL) -> [URL] {
         let fm = FileManager.default
         var out: [URL] = []
@@ -307,7 +307,7 @@ public enum UserThemeImporter {
         }
 
         appendGIFs(in: root)
-        // 仅当 root 自身没有 GIF 时，再到一级子目录里找——避免根 + 子目录混淆。
+        // Only look in first-level subdirectories when root itself has no GIFs, to avoid mixing root and subdirectory files.
         if out.isEmpty,
            let entries = try? fm.contentsOfDirectory(
                 at: root,
@@ -359,7 +359,7 @@ public enum UserThemeImporter {
         }
     }
 
-    /// `user.<slug>.<uuid8>` 形如 user.cat.7f3a8b1c
+    /// `user.<slug>.<uuid8>`, e.g. user.cat.7f3a8b1c
     private static func makeId(from name: String) -> String {
         let slug = slugify(name)
         let uuid = UUID().uuidString.prefix(8).lowercased()

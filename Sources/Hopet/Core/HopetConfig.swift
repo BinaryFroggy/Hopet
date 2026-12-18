@@ -1,6 +1,6 @@
 import Foundation
 
-/// 用户偏好的事实之源，落盘在 `HopetPaths.configFile`（`~/.hopet/config.json`）。
+/// Source of truth for user preferences, persisted at `HopetPaths.configFile` (`~/.hopet/config.json`).
 /// See preferences.md §4.3.
 public struct HopetConfig: Codable, Equatable, Sendable {
     public var version: Int
@@ -26,9 +26,9 @@ public struct HopetConfig: Codable, Equatable, Sendable {
         case light, dark, system
     }
 
-    /// Listener 软开关（折中静音）。toggle 不动 hook 文件——hooks 启动时已落盘，
-    /// off 只让 EventRouter 静默丢事件、SceneRouter 清掉无待决策的气泡；带 pending
-    /// 的气泡保留到用户落决策后再清。彻底卸载走 Hooks Tab（v0.3 计划）。
+    /// Listener soft switch (compromise mute). Toggling does not touch hook files - hooks are installed at launch;
+    /// off only makes EventRouter silently drop events and SceneRouter clear bubbles with no pending decision.
+    /// Bubbles with a pending decision stay until the user resolves them. Full uninstall goes through the Hooks tab (planned for v0.3).
     /// See preferences.md §11.6.
     public struct Listeners: Codable, Equatable, Sendable {
         public var claudeCode: Bool
@@ -39,8 +39,8 @@ public struct HopetConfig: Codable, Equatable, Sendable {
             self.codex = codex
         }
 
-        /// `.custom` 默认视为开启：与 EventRouter 兜底一致——v0.1 不识别的工具
-        /// 不挂软静音，避免因未来扩展工具静默丢事件。Hooks Tab 没有它的 toggle。
+        /// `.custom` defaults to enabled, matching the EventRouter fallback: tools unknown to v0.1
+        /// are not soft-muted, so future tools don't silently drop events. The Hooks tab has no toggle for it.
         public subscript(tool: AITool) -> Bool {
             get {
                 switch tool {
@@ -61,8 +61,8 @@ public struct HopetConfig: Codable, Equatable, Sendable {
 }
 
 extension HopetConfig {
-    /// 读 `~/.hopet/config.json`。文件缺失或非法时降级为默认值，并 warn；不抛异常。
-    /// schema 升级时若读到未知 version，整体降级到默认值（见 preferences.md §4.3）。
+    /// Reads `~/.hopet/config.json`. Falls back to defaults with a warning if the file is missing or invalid; never throws.
+    /// On a schema upgrade, an unknown version falls back entirely to defaults (see preferences.md §4.3).
     public static func load() -> HopetConfig {
         let url = HopetPaths.configFile
         guard let data = try? Data(contentsOf: url), !data.isEmpty else {
@@ -81,7 +81,7 @@ extension HopetConfig {
         }
     }
 
-    /// 同步落盘。失败仅 warn，不抛——内存值优先于磁盘可达性。
+    /// Writes synchronously. Failures only warn, never throw - the in-memory value takes precedence over disk availability.
     public func save() {
         let url = HopetPaths.configFile
         do {

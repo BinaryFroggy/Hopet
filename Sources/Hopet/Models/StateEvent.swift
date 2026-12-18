@@ -1,6 +1,6 @@
 import Foundation
 
-/// IPC 协议事件类型，与 hooks-and-priority.md §1.1 一一对应。
+/// IPC protocol event types, mapping 1:1 to hooks-and-priority.md §1.1.
 public enum EventKind: String, Codable, Sendable {
     case sessionStart    = "session_start"
     case sessionEnd      = "session_end"
@@ -15,8 +15,8 @@ public enum EventKind: String, Codable, Sendable {
     case error           = "error"
 }
 
-/// hopet-emit → hopetd.sock 的单向 payload。schema = 1。
-/// `requestId` 仅在需要服务端反向回写决策的事件（v0.1：permission_ask）上出现。
+/// One-way payload from hopet-emit → hopetd.sock. schema = 1.
+/// `requestId` only appears on events that need the server to write back a decision (v0.1: permission_ask).
 public struct StateEvent: Codable, Sendable {
     public let schema: Int
     public let sessionId: String
@@ -29,8 +29,8 @@ public struct StateEvent: Codable, Sendable {
     public let terminalSessionId: String?
     public let payload: [String: AnyCodable]?
     public let requestId: String?
-    /// hopet-emit 侧根据 hook payload 中的 agent_id / subagent_id / parent_session_id 等信号识别。
-    /// Hopet 收到后直接跳过 registry，不创建/不显示气泡。
+    /// Detected on the hopet-emit side from signals in the hook payload such as agent_id / subagent_id / parent_session_id.
+    /// Hopet skips the registry on receipt; no bubble is created or shown.
     public let isSubagent: Bool?
 
     public init(
@@ -61,15 +61,15 @@ public struct StateEvent: Codable, Sendable {
     }
 }
 
-/// Hopet → hopet-emit 的反向响应（permission_ask / AskUserQuestion 同步回写共用）。
+/// Reverse response from Hopet → hopet-emit (shared by permission_ask / AskUserQuestion synchronous write-back).
 ///
-/// - 普通权限：`decision = "allow" | "deny" | "ask"`，不填 `updatedInput`。
-/// - AskUserQuestion：`decision = "allow"` + `updatedInput`（带 `answers`），
-///   hopet-emit 会把它放进 Claude 期望的 `hookSpecificOutput.decision.updatedInput`。
+/// - Regular permission: `decision = "allow" | "deny" | "ask"`, no `updatedInput`.
+/// - AskUserQuestion: `decision = "allow"` + `updatedInput` (with `answers`);
+///   hopet-emit places it into Claude's expected `hookSpecificOutput.decision.updatedInput`.
 public struct PermissionResponse: Codable, Sendable {
     public let schema: Int
     public let requestId: String
-    /// "allow" | "deny" | "ask"。"ask" 表示让 Claude 走自己的终端 UI。
+    /// "allow" | "deny" | "ask". "ask" means let Claude use its own terminal UI.
     public let decision: String
     public let reason: String?
     public let updatedInput: AnyCodable?
@@ -97,7 +97,7 @@ public struct PermissionResponse: Codable, Sendable {
 }
 
 extension StateEvent {
-    /// 按字段名取 payload 值：先尝试平铺 key，再尝试点号嵌套路径（与 hopet-emit 的白名单输出兼容）。
+    /// Reads a payload value by field name: tries the flat key first, then the dotted nested path (compatible with hopet-emit's allowlist output).
     public func anyValue(forKey key: String) -> Any? {
         guard let raw = payload?.mapValues({ $0.value }) else { return nil }
         if let v = raw[key] { return v }
@@ -108,7 +108,7 @@ extension StateEvent {
         anyValue(forKey: key) as? String
     }
 
-    /// 返回一个仅替换 `event` 字段的副本，用于 router 入口的事件归一化。
+    /// Returns a copy with only the `event` field replaced, used for event normalization at the router entry.
     public func normalized(event newEvent: EventKind) -> StateEvent {
         StateEvent(
             sessionId: sessionId,
@@ -125,9 +125,9 @@ extension StateEvent {
         )
     }
 
-    /// 替换 sessionId 并清掉 isSubagent 标记的副本。
-    /// 用于把 subagent 触发的同步类 hook（permission_ask / askUser）路由到所属 transcript 的
-    /// 主 session 上挂气泡——子 agent 的工具调用从用户视角仍是"主会话在等你回答"。
+    /// Copy with sessionId replaced and the isSubagent flag cleared.
+    /// Used to route sync hooks triggered by a subagent (permission_ask / askUser) to the main session of its transcript
+    /// to attach a bubble - from the user's perspective, a subagent's tool call is still "the main session waiting for your answer".
     public func reroute(toSessionId newId: String) -> StateEvent {
         StateEvent(
             sessionId: newId,

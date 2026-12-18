@@ -1,6 +1,6 @@
 import Foundation
 
-/// `~/.hopet/` 下所有路径的单一权威。
+/// Single authority for all paths under `~/.hopet/`.
 public enum HopetPaths {
     public static var home: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".hopet", isDirectory: true)
@@ -19,7 +19,7 @@ public enum HopetPaths {
     public static var emitBinary: URL { bin.appendingPathComponent("hopet-emit") }
     public static var ptyBinary:  URL { bin.appendingPathComponent("hopet-pty") }
 
-    /// 启动时确保所有目录存在（幂等）。
+    /// Ensures all directories exist at launch (idempotent).
     public static func ensureDirectories() throws {
         let fm = FileManager.default
         for dir in [home, bin, run, state, themes, logs] {

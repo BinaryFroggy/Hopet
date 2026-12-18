@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 外观偏好：明亮 / 深色 / 跟随系统。即时生效，落盘到 `~/.hopet/config.json`。
+/// Appearance preferences: light / dark / follow system. Applies immediately and persists to `~/.hopet/config.json`.
 /// See preferences.md §6.4 / §11.6.
 struct AppearanceTab: View {
     @ObservedObject var configStore: ConfigStore

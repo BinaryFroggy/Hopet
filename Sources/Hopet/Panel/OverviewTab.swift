@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 概览：单张 PetCard 显示全局宠物的聚合状态 + 活跃 session 数；下方是会话列表。
+/// Overview: a single PetCard shows the global pet's aggregated state + active session count; the session list follows below.
 /// See preferences.md §11.6.
 struct OverviewTab: View {
     @ObservedObject var registry: SessionRegistry

@@ -1,10 +1,10 @@
 import Combine
 import Foundation
 
-/// 已安装主题的内存目录。
-/// - 内置：`DefaultTheme.hopi`。
-/// - 用户主题：`~/.hopet/themes/<id>/manifest.json`，由 `reload()` 扫描加载（见 preferences.md §5）。
-/// `activeThemeId` 与 `ConfigStore.current.activeThemeId` 双向同步。
+/// In-memory catalog of installed themes.
+/// - Built-in: `DefaultTheme.hopi`.
+/// - User themes: `~/.hopet/themes/<id>/manifest.json`, scanned and loaded by `reload()` (see preferences.md §5).
+/// `activeThemeId` is kept in two-way sync with `ConfigStore.current.activeThemeId`.
 @MainActor
 public final class ThemeStore: ObservableObject {
     @Published public private(set) var themes: [ThemePackage] = [DefaultTheme.hopi]
@@ -19,7 +19,7 @@ public final class ThemeStore: ObservableObject {
         self.configStore = configStore
         self.activeThemeId = configStore.current.activeThemeId
 
-        // config 外部修改（例如 reload 落盘失败回滚到默认）时反向同步到 @Published。
+        // Sync back to @Published when config changes externally (e.g. rolling back to default after a failed reload write).
         configStore.$current
             .map(\.activeThemeId)
             .removeDuplicates()
@@ -36,9 +36,9 @@ public final class ThemeStore: ObservableObject {
 
     public var activeTheme: ThemePackage { theme(activeThemeId) }
 
-    /// 重新扫描 `~/.hopet/themes/`：内置主题 + 解析成功的用户主题。
-    /// 本阶段（A）仅刷出内置主题；用户主题扫描在阶段 D 接入（preferences.md §5.3）。
-    /// 同时：若当前 `activeThemeId` 指向已不存在的主题，降级回 `hopi.default`。
+    /// Rescans `~/.hopet/themes/`: built-in themes + successfully parsed user themes.
+    /// In this phase (A) only built-in themes are listed; user theme scanning lands in phase D (preferences.md §5.3).
+    /// Also: if the current `activeThemeId` points to a theme that no longer exists, fall back to `hopi.default`.
     public func reload() {
         let userThemes = UserThemeStore.scan()
         themes = [DefaultTheme.hopi] + userThemes

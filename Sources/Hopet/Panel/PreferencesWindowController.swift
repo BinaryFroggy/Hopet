@@ -40,8 +40,8 @@ public final class PreferencesWindowController {
         let hosting = NSHostingController(rootView: view)
         let win = NSWindow(contentViewController: hosting)
         win.title = "Hopet"
-        // 全尺寸内容 + 透明 titleBar：让像素背景从顶端铺到底端，红黄绿按钮浮在像素底色上保留
-        // 系统外观（preferences.md §11.5 / §11.2.3）。
+        // Full-size content + transparent titlebar: the pixel background spans top to bottom, and the traffic-light buttons float on it
+        // with their system look preserved (preferences.md §11.5 / §11.2.3).
         win.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         win.titlebarAppearsTransparent = true
         win.titleVisibility = .hidden

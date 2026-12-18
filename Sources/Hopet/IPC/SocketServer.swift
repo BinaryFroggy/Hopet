@@ -1,21 +1,21 @@
 import Foundation
 import Darwin
 
-/// 监听 ~/.hopet/run/hopetd.sock 的 Unix Domain Socket 服务端。
-/// 用 BSD socket API 直接实现，避免 Network.framework 在 Unix path 上的兼容性问题。
+/// Unix Domain Socket server listening on ~/.hopet/run/hopetd.sock.
+/// Implemented directly with the BSD socket API to avoid Network.framework compatibility issues with Unix paths.
 ///
-/// 协议：每个 client 连接发一个长度前缀 JSON 帧；服务端可以选择性地回写一帧响应（permission_ask 走这条），
-/// 然后关闭连接。fire-and-forget 的事件，上层 channel.reply(nil) 即关闭。
+/// Protocol: each client connection sends one length-prefixed JSON frame; the server may optionally write back one response frame (permission_ask uses this),
+/// then closes the connection. For fire-and-forget events, the upper layer calls channel.reply(nil) to close.
 ///
-/// 同步请求（permission_ask）路径下，上层在收到帧后挂起 channel 等用户决策；如果对端进程
-/// （hopet-emit）在用户作答前先死了（典型场景：用户在 cc 终端 deny ⇒ cc 直接 kill emit），
-/// channel 会触发 `onPeerDisconnect` 注册的回调，让上层主动清理 UI 上的待决策气泡，
-/// 避免"对端已关，气泡却还在"的躺尸。
+/// On the synchronous request path (permission_ask), the upper layer holds the channel after receiving the frame while waiting for the user's decision. If the peer process
+/// (hopet-emit) dies before the user answers (typically: the user denies in the cc terminal ⇒ cc kills emit),
+/// the channel fires the callback registered via `onPeerDisconnect`, letting the upper layer clear the pending bubble from the UI
+/// and avoid a dead bubble whose peer is already gone.
 public final class SocketServer {
     public typealias FrameHandler = @Sendable (Data, ClientChannel) -> Void
 
-    /// 单次连接的双向通道。reply 与 onPeerDisconnect 互斥触发一次（先到者胜出），
-    /// 都会负责关 fd；调用顺序无关。
+    /// Bidirectional channel for a single connection. reply and onPeerDisconnect are mutually exclusive and fire once (first wins);
+    /// either one closes the fd; call order doesn't matter.
     public final class ClientChannel: @unchecked Sendable {
         private let lock = NSLock()
         private let monitorQueue: DispatchQueue
@@ -29,7 +29,7 @@ public final class SocketServer {
             self.monitorQueue = monitorQueue
         }
 
-        /// 上层做决策后回包：data 非 nil 即写一帧响应，nil 表示无回包但请关闭连接。
+        /// Reply after the upper layer decides: non-nil data writes one response frame; nil means no reply, just close the connection.
         public func reply(_ data: Data?) {
             lock.lock()
             if fired { lock.unlock(); return }
@@ -56,12 +56,12 @@ public final class SocketServer {
             close(localFd)
         }
 
-        /// 注册对端 EOF/HUP 时的清理回调，并立即起 DispatchSource 监听 fd。
-        /// 重要：必须在这里同步 attach source，不能在 onFrame 后由 caller 单独 attach ——
-        /// 上层 onFrame 通常会 `Task { @MainActor in ... }` 异步调度到主 actor，
-        /// 当 source 已 resume 但 handler 尚未注册时 EOF 触发会丢事件，UI 留躺尸气泡。
-        /// reply 已 fire 时 early-return；首次调本函数时同步建源，DispatchSource 在 resume
-        /// 时会把已发生的 EOF 立刻投递出来。
+        /// Registers a cleanup callback for peer EOF/HUP and immediately starts a DispatchSource watching the fd.
+        /// Important: the source must be attached synchronously here, not separately by the caller after onFrame -
+        /// the upper layer's onFrame usually dispatches asynchronously to the main actor via `Task { @MainActor in ... }`,
+        /// and an EOF arriving after the source resumes but before the handler is registered would be lost, leaving a dead bubble in the UI.
+        /// Early-returns if reply has already fired; on the first call the source is created synchronously, and DispatchSource delivers
+        /// any EOF that has already happened immediately on resume.
         public func onPeerDisconnect(_ handler: @escaping @Sendable () -> Void) {
             lock.lock()
             if fired { lock.unlock(); return }
@@ -78,8 +78,8 @@ public final class SocketServer {
             guard let source = newSource else { return }
             source.setEventHandler { [weak self] in
                 guard let self else { return }
-                // 探一字节判定是真有数据还是 EOF。本协议下 client 发完一帧后就只等响应，
-                // 不会再写——所以 read > 0 也是异常情况，按 EOF 处理同样安全。
+                // Peek one byte to tell real data from EOF. In this protocol the client only waits for the response after sending its frame
+                // and never writes again - so read > 0 is also abnormal, and treating it as EOF is equally safe.
                 var byte: UInt8 = 0
                 let n = read(localFd, &byte, 1)
                 if n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
@@ -202,17 +202,17 @@ public final class SocketServer {
     }
 
     private func handle(client fd: Int32) {
-        // 屏蔽 SIGPIPE：对端 hopet-emit 被宿主 kill（用户在 cc 终端 deny）后，
-        // socket 进入 close-wait；此后用户在 Hopet 气泡上做决策走到 write(fd, ...) 时，
-        // 内核会同时返回 EPIPE 并向进程投 SIGPIPE。Hopet 无 GUI 进程默认 SIGPIPE handler
-        // ⇒ 直接被信号杀死。SO_NOSIGPIPE 让此 fd 上的 write 仅返回 EPIPE，由调用方静默忽略。
+        // Suppress SIGPIPE: after the peer hopet-emit is killed by its host (user denies in the cc terminal),
+        // the socket enters close-wait; when the user later decides in the Hopet bubble and we reach write(fd, ...),
+        // the kernel returns EPIPE and also sends SIGPIPE to the process. Hopet has no custom SIGPIPE handler, so the default
+        // ⇒ kills the process outright. SO_NOSIGPIPE makes writes on this fd only return EPIPE, which the caller silently ignores.
         var noSigpipe: Int32 = 1
         _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE,
                        &noSigpipe, socklen_t(MemoryLayout<Int32>.size))
 
         let onFrame = self.onFrame
         queue.async {
-            // 读到第一个完整帧。
+            // Read the first complete frame.
             var buffer = Data()
             var chunk = [UInt8](repeating: 0, count: 16 * 1024)
             var firstFrame: Data?
@@ -236,9 +236,9 @@ public final class SocketServer {
             }
 
             let channel = ClientChannel(fd: fd, monitorQueue: self.queue)
-            // 不再设兜底超时：用户可能很久才在气泡上做决策，本地超时只会让按钮变成"假活"。
-            // 异常退出场景靠上层在 onPeerDisconnect 注册时 lazy attach 的 source 触发清理；
-            // 最坏情况下进程结束自动回收 fd。
+            // No fallback timeout: the user may take a long time to decide in the bubble, and a local timeout would only make the buttons "fake-alive".
+            // Abnormal exits are cleaned up by the source lazily attached when the upper layer registers onPeerDisconnect;
+            // in the worst case the fd is reclaimed when the process exits.
             onFrame(frame, channel)
         }
     }

@@ -1,7 +1,7 @@
 import Foundation
 
-/// 扫描 `~/.hopet/themes/<id>/manifest.json` 加载用户主题。
-/// 单个主题损坏（manifest 缺失 / 任一 PetState 资源缺失）时跳过该目录并 warn，不影响其他主题。
+/// Loads user themes by scanning `~/.hopet/themes/<id>/manifest.json`.
+/// A single broken theme (missing manifest / any missing PetState asset) is skipped with a warning without affecting other themes.
 /// See preferences.md §5.
 public enum UserThemeStore {
     public static func scan() -> [ThemePackage] {
@@ -14,7 +14,7 @@ public enum UserThemeStore {
         ) else {
             return []
         }
-        // 排序键 createdAt 与 ThemePackage 一起从 manifest 一次性解出，避免按文件二次解码。
+        // The sort key createdAt is decoded from the manifest together with ThemePackage in one pass, avoiding a second decode per file.
         var loaded: [(Date, ThemePackage)] = []
         for dir in entries {
             var isDir: ObjCBool = false
@@ -25,7 +25,7 @@ public enum UserThemeStore {
                 HopetLog.warn("UserThemeStore: skip \(dir.lastPathComponent): \(error)")
             }
         }
-        // 用户主题按 createdAt 升序（preferences.md §9）。
+        // User themes sorted by createdAt ascending (preferences.md §9).
         return loaded.sorted { ($0.0, $0.1.name) < ($1.0, $1.1.name) }.map(\.1)
     }
 
@@ -101,7 +101,7 @@ public enum UserThemeStore {
     }
 }
 
-/// `manifest.json` 的 schema。可选格式字段保持与已有 GIF 主题的 schemaVersion 1 兼容。
+/// Schema of `manifest.json`. Optional format fields stay compatible with existing schemaVersion 1 GIF themes.
 enum UserThemeAssetFormat: String, Codable {
     case gif
     case codexPet = "codex-pet"

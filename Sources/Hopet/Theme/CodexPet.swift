@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import ImageIO
 
-/// Codex pet 的前 9 行标准动画。v2 在其后追加 2 行注视方向，不改变这些行的顺序。
+/// The first 9 standard animation rows of a Codex pet. v2 appends 2 gaze-direction rows after them without reordering these.
 public enum CodexPetAnimation: Int, CaseIterable, Codable, Hashable, Sendable {
     case idle
     case runRight
@@ -15,8 +15,8 @@ public enum CodexPetAnimation: Int, CaseIterable, Codable, Hashable, Sendable {
     case review
 }
 
-/// Codex pet 图集版本的几何信息。v1 为旧 8×9 包；v2 为当前 8×11 包，后两行只提供
-/// 指针朝向，Hopet 的会话状态渲染不会使用它们。
+/// Geometry of a Codex pet atlas version. v1 is the old 8x9 package; v2 is the current 8x11 package, whose last two rows only provide
+/// pointer direction and are never used for Hopet's session state rendering.
 public struct CodexPetSpriteLayout: Hashable, Sendable {
     public let spriteVersionNumber: Int
     public let rows: Int
@@ -40,16 +40,16 @@ public struct CodexPetSpriteLayout: Hashable, Sendable {
     }
 }
 
-/// Codex pet 的描述文件。`spritesheetPath` 必须指向包根目录下的 spritesheet.png 或 spritesheet.webp，
-/// 避免导入过程中解析离开用户所选目录的路径。
+/// Codex pet descriptor. `spritesheetPath` must point to spritesheet.png or spritesheet.webp at the package root,
+/// so the import never resolves paths outside the directory the user picked.
 public struct CodexPetManifest: Codable, Hashable, Sendable {
     public let id: String
     public let displayName: String
     public let description: String
     public let spritesheetPath: String
-    /// v1 包的可选分类；Codex v2 manifest 不再要求此字段。
+    /// Optional category of v1 packages; the Codex v2 manifest no longer requires this field.
     public let kind: String?
-    /// 缺失时按 v1 处理；当前 Codex 导出的包使用 2。
+    /// Treated as v1 when missing; packages exported by current Codex use 2.
     public let spriteVersionNumber: Int?
 
     public var layout: CodexPetSpriteLayout? {
@@ -57,7 +57,7 @@ public struct CodexPetManifest: Codable, Hashable, Sendable {
     }
 }
 
-/// 已完成格式校验的 Codex pet 包，供导入 sheet 暂存直至用户确认导入。
+/// A Codex pet package that passed format validation, staged by the import sheet until the user confirms.
 public struct CodexPetPackage: Hashable, Sendable {
     public let directory: URL
     public let spriteSheetURL: URL
@@ -65,8 +65,8 @@ public struct CodexPetPackage: Hashable, Sendable {
     public let layout: CodexPetSpriteLayout
 }
 
-/// Codex 动作行 → Hopet 会话状态的固定默认映射。
-/// runLeft 是移动方向而不是会话语义；Hopet 的宠物不按会话移动，因此不把它映射为状态。
+/// Fixed default mapping from Codex action rows to Hopet session states.
+/// runLeft is a movement direction, not session semantics; Hopet's pet doesn't move per session, so it isn't mapped to a state.
 public enum CodexPetStateMapping {
     public static func animation(for state: PetState) -> CodexPetAnimation {
         switch state {
@@ -82,7 +82,7 @@ public enum CodexPetStateMapping {
     }
 }
 
-/// 裁切后的单行动画。v2 保留 Codex 定义的逐帧时长；v1 没有时长元数据，统一按 8 fps 播放。
+/// A single cropped animation row. v2 keeps Codex's per-frame durations; v1 has no duration metadata and plays at a uniform 8 fps.
 struct CodexPetFrames {
     let images: [NSImage]
     let durations: [TimeInterval]
@@ -120,7 +120,7 @@ enum CodexPetSpriteSheetError: LocalizedError {
     }
 }
 
-/// 一次性解码并切分 Codex sprite sheet。缓存 key 纳入 mtime，重导入覆盖资源后会自然失效。
+/// Decodes and slices a Codex sprite sheet once. The cache key includes mtime, so it invalidates naturally when a re-import overwrites the asset.
 enum CodexPetSpriteSheetCache {
     private static var cache: [String: CodexPetFrames] = [:]
 

@@ -1,8 +1,8 @@
 import Foundation
 
-/// 长度前缀（UInt32 BE）+ JSON payload 的编解码（架构文档 §8.2）。
+/// Length prefix (UInt32 BE) + JSON payload encoding/decoding (architecture doc §8.2).
 public enum FrameCodec {
-    public static let maxPayloadBytes: Int = 1 * 1024 * 1024 // 1 MB 安全上限
+    public static let maxPayloadBytes: Int = 1 * 1024 * 1024 // 1 MB safety cap
 
     public static func encode(_ payload: Data) -> Data {
         precondition(payload.count <= UInt32.max)
@@ -12,8 +12,8 @@ public enum FrameCodec {
         return data
     }
 
-    /// 流式解码：从可累积 buffer 中弹出尽可能多的完整帧。
-    /// 返回 (frames, remainingBuffer)。
+    /// Streaming decode: pops as many complete frames as possible from an accumulating buffer.
+    /// Returns (frames, remainingBuffer).
     public static func decode(buffer: Data) -> ([Data], Data) {
         var cursor = 0
         var frames: [Data] = []
@@ -23,7 +23,7 @@ public enum FrameCodec {
                 raw.load(as: UInt32.self).bigEndian
             }
             guard length <= maxPayloadBytes else {
-                // 帧过大 → 丢弃整个 buffer
+                // Frame too large → discard the entire buffer
                 return ([], Data())
             }
             let need = Int(length)

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// 主题选择：全局单一主题。所有 AI 工具共用同一只宠物、同一套动画。
-/// 下拉选择全局主题；Picker 弹出菜单保持系统外观（preferences.md §11.2.3 的不像素化部件清单）。
+/// Theme selection: a single global theme. All AI tools share the same pet and the same animations.
+/// Dropdown for the global theme; the Picker popup keeps the system look (see the non-pixelated widget list in preferences.md §11.2.3).
 /// See preferences.md §11.6.
 struct BindingsTab: View {
     @ObservedObject var themes: ThemeStore

@@ -1,6 +1,6 @@
 import Foundation
 
-/// 每 500ms 扫一次：把停留 ≥ 8s 的 responding 升级为 thinking（架构文档 §7.3）。
+/// Scans every 500ms: escalates responding that has lasted ≥ 8s to thinking (architecture doc §7.3).
 @MainActor
 public final class ThinkingTimer {
     private unowned let registry: SessionRegistry

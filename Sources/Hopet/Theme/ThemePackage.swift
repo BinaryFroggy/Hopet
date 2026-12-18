@@ -1,8 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// v0.1 简化主题包：默认用 glyph 占位，已就绪的状态可挂载逐帧动画。
-/// `isUserProvided` 区分内置与 ~/.hopet/themes 来源；后者可在 ThemesTab 删除。
+/// v0.1 simplified theme package: glyph placeholders by default; states that are ready can attach frame animations.
+/// `isUserProvided` distinguishes built-in themes from ~/.hopet/themes ones; the latter can be deleted in ThemesTab.
 public struct ThemePackage: Identifiable, Hashable, Sendable {
     public let id: String
     public let name: String
@@ -48,7 +48,7 @@ public struct ThemePackage: Identifiable, Hashable, Sendable {
     }
 }
 
-/// 逐帧动画来源：内置主题用 PNG 帧目录（Bundle.module），用户主题用单个 GIF 文件。
+/// Frame animation source: built-in themes use a PNG frame directory (Bundle.module), user themes use a single GIF file.
 /// See preferences.md §4.1.
 public enum FrameAnimation: Hashable, Sendable {
     case bundlePNG(directory: String, framesPerSecond: Double)
@@ -61,7 +61,7 @@ public enum FrameAnimation: Hashable, Sendable {
     )
 }
 
-/// 抽象的 RGB token，避免主题层直接依赖 SwiftUI.Color。
+/// Abstract RGB token so the theme layer doesn't depend on SwiftUI.Color directly.
 public struct ColorToken: Hashable, Sendable {
     public let red: Double
     public let green: Double

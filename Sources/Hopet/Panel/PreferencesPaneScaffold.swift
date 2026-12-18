@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// 每个 Preferences Tab 的统一外壳：顶部 14pt monospaced bold 标题 + 12pt 内边距 + 自动滚动。
-/// 把字体度量、间距、像素底色集中在此处，避免每个 Tab 各拍脑袋。
+/// Shared shell for every Preferences tab: 14pt monospaced bold title + 12pt padding + automatic scrolling.
+/// Centralizes font metrics, spacing and pixel background so each tab doesn't improvise its own.
 /// See preferences.md §11.5.
 struct PreferencesPaneScaffold<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme

@@ -3,7 +3,7 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 用户主题动画渲染：直接解码 `.gif` 文件，保留 GIF 内嵌的可变 delay。
+/// User theme animation renderer: decodes the `.gif` file directly, keeping the GIF's embedded variable delays.
 /// See preferences.md §6.2.
 struct GIFAnimationView: View {
     let url: URL
@@ -27,15 +27,15 @@ struct GIFAnimationView: View {
     }
 }
 
-/// 解码后的 GIF 帧序列与每帧 duration（秒）。所有 duration 经过下限夹紧，
-/// 避免 0 / 极小值在累计相位计算里发散。
+/// Decoded GIF frame sequence with per-frame durations (seconds). All durations are clamped to a lower bound
+/// so zero / tiny values don't diverge in the accumulated phase computation.
 struct GIFFrames {
     let images: [NSImage]
     let durations: [TimeInterval]
     let totalDuration: TimeInterval
 
-    /// 根据已经流逝的相位（[0, totalDuration)）定位当前帧 index。
-    /// 累加 durations 直到超过 elapsed；O(n) 对几十帧的 GIF 足够。
+    /// Locates the current frame index from the elapsed phase ([0, totalDuration)).
+    /// Accumulates durations until exceeding elapsed; O(n) is fine for GIFs with dozens of frames.
     func index(forElapsed elapsed: TimeInterval) -> Int {
         var acc: TimeInterval = 0
         for (i, d) in durations.enumerated() {
@@ -46,7 +46,7 @@ struct GIFFrames {
     }
 }
 
-/// 全局 GIF 帧缓存。Key 为 url.path + mtime，文件被替换（重导入）时自动失效。
+/// Global GIF frame cache. Keyed by url.path + mtime, so it invalidates automatically when the file is replaced (re-import).
 /// See preferences.md §6.2.
 enum GIFFrameCache {
     private static var cache: [String: GIFFrames] = [:]

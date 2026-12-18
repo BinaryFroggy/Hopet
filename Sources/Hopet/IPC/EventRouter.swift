@@ -1,21 +1,21 @@
 import Foundation
 
-/// 把解码后的 StateEvent 应用到 SessionRegistry 的胶水。
-/// 所有方法 @MainActor 保证只在主队列改 registry。
+/// Glue that applies decoded StateEvents to the SessionRegistry.
+/// All methods are @MainActor so the registry is only mutated on the main queue.
 @MainActor
 public final class EventRouter {
     private unowned let registry: SessionRegistry
     private let permissionPrompter: PermissionPrompter
-    /// Listener 软开关闭包。返回 false 时 EventRouter 静默丢弃来自该工具的事件，
-    /// hook 文件保持安装态——用户在 Hooks Tab 关 toggle 即关静音，开 toggle 即恢复。
-    /// 由 SceneRouter 注入，读取 ConfigStore.current.listeners。
+    /// Listener soft-switch closure. When it returns false, EventRouter silently drops events from that tool;
+    /// hook files stay installed - turning the toggle off in the Hooks tab mutes, turning it on restores.
+    /// Injected by SceneRouter; reads ConfigStore.current.listeners.
     private let isToolListening: (AITool) -> Bool
 
-    // 子 agent 识别（v0.x，因 Claude Code 还未稳定暴露 agent_id/parent_session_id）：
-    // 用 transcript_path 做"一个 chat panel 一个气泡"的归并 ——
-    //   - 第一次见到某 transcript_path 的 session_id 视为该 panel 的主 agent；
-    //   - 同 transcript_path 的其他 session_id 视为子 agent，事件直接丢弃。
-    // transcript_path 不一定每条事件都带，所以缓存 session_id → transcript_path 以便后续事件查回。
+    // Subagent detection (v0.x, since Claude Code doesn't yet stably expose agent_id/parent_session_id):
+    // merge by transcript_path into "one bubble per chat panel" -
+    //   - the first session_id seen for a transcript_path is treated as that panel's main agent;
+    //   - other session_ids with the same transcript_path are subagents, and their events are dropped.
+    // transcript_path isn't on every event, so cache session_id → transcript_path for lookups on later events.
     private var transcriptToPrimary: [String: String] = [:]
     private var sessionToTranscript: [String: String] = [:]
 
@@ -34,12 +34,12 @@ public final class EventRouter {
     }
 
     private func isSubagentEvent(_ event: StateEvent) -> Bool {
-        // hopet-emit 在 hook payload 缺 session_id 时会兜底生成 anon-XXXX；
-        // 这种事件无法跨事件追踪，视为子 agent / 噪声直接丢弃，避免每次都建新气泡。
+        // hopet-emit generates anon-XXXX as a fallback when the hook payload lacks session_id;
+        // such events can't be tracked across events, so treat them as subagent / noise and drop them rather than creating a new bubble each time.
         if event.sessionId.hasPrefix("anon-") { return true }
-        // 显式信号优先（Claude Code 未来若直接暴露 agent_id 之类会被 hopet-emit 转成 isSubagent=true）。
+        // Explicit signals take precedence (if Claude Code exposes agent_id or similar in the future, hopet-emit turns it into isSubagent=true).
         if event.isSubagent == true { return true }
-        // transcript_path 兜底识别。
+        // Fallback detection via transcript_path.
         let tp = transcriptPath(of: event) ?? sessionToTranscript[event.sessionId]
         guard let tp, !tp.isEmpty else { return false }
         sessionToTranscript[event.sessionId] = tp
@@ -53,32 +53,32 @@ public final class EventRouter {
 
     private func cleanupMaps(removedSessionId: String) {
         guard let tp = sessionToTranscript.removeValue(forKey: removedSessionId) else { return }
-        // 主 agent 结束时把同 transcript 下所有（含子 agent）缓存一并清掉，避免长期堆积。
+        // When the main agent ends, clear all cached entries (including subagents) for the same transcript to avoid long-term buildup.
         if transcriptToPrimary[tp] == removedSessionId {
             transcriptToPrimary.removeValue(forKey: tp)
             sessionToTranscript = sessionToTranscript.filter { $0.value != tp }
         }
     }
 
-    /// 外部（SceneRouter 的 listener 静音清扫）移除 session 后回调，清掉与之关联的
-    /// transcript 缓存。listener toggle 回开后，残留的 transcriptToPrimary 会把
-    /// 后来发起的子 agent 同步请求重路由到已死的 sid，必须随 session 一起清。
+    /// Called after an external party (SceneRouter's listener mute sweep) removes a session, to clear its associated
+    /// transcript cache. After the listener toggle is turned back on, stale transcriptToPrimary entries would
+    /// reroute later subagent sync requests to a dead sid, so they must be cleared along with the session.
     public func purgeTranscriptMaps(for sessionId: String) {
         cleanupMaps(removedSessionId: sessionId)
     }
 
-    /// 直接喂入 StateEvent。
+    /// Feeds a StateEvent directly.
     public func handle(_ event: StateEvent) {
         let sid = event.sessionId.hopetShortId
         let evt = event.event.rawValue
-        // Listener 软开关：用户在 Hooks Tab 关闭该工具的 toggle 时直接丢弃事件。
-        // hook 仍在 ~/.claude/settings.json / ~/.codex/hooks.json 中注册，仅做静音。
+        // Listener soft switch: drop events when the user has turned off this tool's toggle in the Hooks tab.
+        // Hooks remain registered in ~/.claude/settings.json / ~/.codex/hooks.json; this only mutes.
         if !isToolListening(event.tool) {
             HopetLog.trace("skip", "reason=listener-off sid=\(sid) evt=\(evt) tool=\(event.tool.rawValue)")
             return
         }
-        // 子 agent（Task 工具触发的子上下文）不进 registry，不显示气泡。
-        // 一个用户会话只有一个气泡，子 agent 的活动通过父 session 的状态体现。
+        // Subagents (child contexts spawned by the Task tool) don't enter the registry and show no bubble.
+        // One user session has exactly one bubble; subagent activity is reflected through the parent session's state.
         if isSubagentEvent(event) {
             HopetLog.trace("skip", "reason=subagent sid=\(sid) evt=\(evt) tool=\(event.tool.rawValue)")
             return
@@ -88,16 +88,16 @@ public final class EventRouter {
         case .sessionStart:
             handleSessionStart(event)
         case .sessionEnd:
-            // session 正常结束但还挂着 pendingPermission / pendingAskUser 的场景：
-            // 用户在终端直接关掉 Claude，PostToolUse / askUserResolved 不会到达，
-            // 不显式 cancel 会让 pending reply 闭包永远留在表里，等价于 socket fd 泄漏。
+            // Session ended normally but still has pendingPermission / pendingAskUser:
+            // the user closed Claude directly in the terminal, so PostToolUse / askUserResolved never arrive;
+            // without an explicit cancel the pending reply closure stays in the table forever, effectively leaking the socket fd.
             permissionPrompter.cancelPending(sessionId: event.sessionId)
             registry.remove(event.sessionId)
             cleanupMaps(removedSessionId: event.sessionId)
         default:
             handleStateEvent(event)
         }
-        // 任何事件（除 sessionEnd 已经移除）都刷新活跃时间戳。
+        // Any event (except sessionEnd, which already removed it) refreshes the activity timestamp.
         if event.event != .sessionEnd {
             registry.patch(event.sessionId) { s in
                 s.lastActivityAt = event.timestamp
@@ -105,47 +105,47 @@ public final class EventRouter {
         }
     }
 
-    /// 喂入原始 JSON Data（来自 socket）+ 可回写决策的连接 channel。
-    /// permission_ask + 携带 requestId 的事件会挂起 channel，等用户在气泡上做决定；
-    /// 对端 EOF 时 channel 会触发 PermissionPrompter 注册的 disconnect 回调清理 UI。
-    /// AskUserQuestion（tool_name == "AskUserQuestion"）也通过 PermissionRequest hook 进来，
-    /// 走结构化 elicitation 路径：回包带 updatedInput.answers。
+    /// Feeds raw JSON Data (from the socket) + the connection channel that can write a decision back.
+    /// permission_ask events carrying a requestId hold the channel until the user decides in the bubble;
+    /// on peer EOF the channel fires the disconnect callback registered by PermissionPrompter to clean up the UI.
+    /// AskUserQuestion (tool_name == "AskUserQuestion") also comes in via the PermissionRequest hook
+    /// and takes the structured elicitation path: the reply carries updatedInput.answers.
     ///
-    /// 子 agent 处理：fire-and-forget（pre/post tool use 等）丢弃避免气泡爆炸；
-    /// 但 permission_ask / askUser 这两类用户必须回答的同步事件，**重路由**到所属 transcript 的主
-    /// session 上挂气泡——否则 Hopet 完全沉默而 Claude 弹自己的 fallback UI，体验割裂。
+    /// Subagent handling: fire-and-forget events (pre/post tool use, etc.) are dropped to avoid a bubble explosion;
+    /// but permission_ask / askUser, sync events the user must answer, are **rerouted** to the main
+    /// session of their transcript to attach a bubble - otherwise Hopet stays silent while Claude shows its own fallback UI, a disjointed experience.
     public func handleRaw(_ data: Data, channel: SocketServer.ClientChannel) {
         do {
             let raw = try Self.decoder.decode(StateEvent.self, from: data)
-            // Listener 软开关：toggle off 时直接释放连接，让 hopet-emit 收 EOF 并输出 `{}`，
-            // Claude/Codex 因此走自家内置 UI（permission/askUser 不至于丢失），气泡完全沉默。
+            // Listener soft switch: when toggled off, release the connection immediately so hopet-emit gets EOF and outputs `{}`;
+            // Claude/Codex then use their built-in UI (permission/askUser aren't lost) and the bubble stays completely silent.
             if !isToolListening(raw.tool) {
                 HopetLog.trace("skip-raw",
                     "reason=listener-off tool=\(raw.tool.rawValue) evt=\(raw.event.rawValue) sid=\(raw.sessionId.hopetShortId)")
                 channel.reply(nil)
                 return
             }
-            // AskUserQuestion 在 hook 协议里是 permission_ask + tool_name="AskUserQuestion"。
-            // 在 router 入口归一为 .askUser，下游（状态机、enqueue 分支）只看 EventKind。
+            // In the hook protocol, AskUserQuestion is permission_ask + tool_name="AskUserQuestion".
+            // Normalize it to .askUser at the router entry; downstream (state machine, enqueue branch) only looks at EventKind.
             let isAskUser = raw.event == .permissionAsk && isAskUserQuestion(raw)
             let normalized = isAskUser ? raw.normalized(event: .askUser) : raw
 
-            // 跑一次副作用：transcriptToPrimary 表会被填充，subagent 标记被算出。
+            // Run once for its side effects: fills the transcriptToPrimary table and computes the subagent flag.
             let subagent = isSubagentEvent(normalized)
-            // 同步类必须有 requestId 才进 enqueue；没 requestId 的退化为 fire-and-forget。
+            // Sync events need a requestId to be enqueued; without one they degrade to fire-and-forget.
             let isSyncRequest = (normalized.event == .permissionAsk || normalized.event == .askUser)
                 && normalized.requestId != nil
 
-            // 子 agent 的 fire-and-forget：保留原"丢弃 + 关连接"。trace 由 handle() 写一行。
+            // Subagent fire-and-forget: keep the original "drop + close connection". handle() writes a trace line.
             if subagent && !isSyncRequest {
                 handle(normalized)
                 channel.reply(nil)
                 return
             }
 
-            // 子 agent 的同步请求：重路由到主 session（同 transcript_path 上首个 main agent）。
-            // 找不到主 session（e.g. 主 agent 还没发 SessionStart）就 fallback 用 subagent 自己的 sid，
-            // 等于在主 sid 缺失时退化成 v0 行为；无论如何不让用户看不到气泡。
+            // Subagent sync request: reroute to the main session (the first main agent on the same transcript_path).
+            // If no main session is found (e.g. the main agent hasn't sent SessionStart yet), fall back to the subagent's own sid,
+            // degrading to v0 behavior when the main sid is missing; either way the user always sees a bubble.
             let routed: StateEvent
             if subagent, let primary = primarySessionId(forTranscriptOf: normalized),
                primary != normalized.sessionId {
@@ -179,8 +179,8 @@ public final class EventRouter {
         }
     }
 
-    /// 返回 event 所属 transcript_path 上已注册的主 session id。
-    /// `isSubagentEvent` 已经把 transcriptToPrimary 表填好了，这里只是查表。
+    /// Returns the main session id registered for the event's transcript_path.
+    /// `isSubagentEvent` has already filled the transcriptToPrimary table; this is just a lookup.
     private func primarySessionId(forTranscriptOf event: StateEvent) -> String? {
         let tp = transcriptPath(of: event) ?? sessionToTranscript[event.sessionId]
         guard let tp else { return nil }
@@ -215,14 +215,14 @@ public final class EventRouter {
         pruneStaleSiblings(of: session)
     }
 
-    /// 同一 (tool, cwd) 下若已有旧 session，视作上一次没收到 session_end 的躺尸气泡，在新 session_start
-    /// 时清掉。漏发 SessionEnd 的常见场景：宿主被强关、Hopet 启停错位、IDE extension host 重载导致
-    /// claude-code 子进程换 PID + 换 sid。不清的话用户就会看到"一个会话却有多个气泡"。
+    /// If an old session already exists for the same (tool, cwd), treat it as a dead bubble whose session_end never arrived and clear it
+    /// on the new session_start. Common reasons SessionEnd goes missing: the host was force-quit, Hopet start/stop was out of sync, or an IDE extension host reload
+    /// gave the claude-code child process a new PID + new sid. Without clearing, the user would see "multiple bubbles for one session".
     ///
-    /// 但 IDE（Cursor）同一项目下也支持多 chat panel 并行，真终端也支持多 tab 并发——不能因为
-    /// 同 cwd / 同宿主就一律清。判据只看"是否还活着"：lastActivityAt 距今是否超过 stalenessThreshold。
-    /// 状态枚举不能作为判据——`idle` 不是终态，是活会话两轮对话之间的常驻状态（responding →
-    /// completed → idle），刚答完的兄弟 panel 几秒内就会落到 idle。按状态终态判会把合法兄弟会话误杀。
+    /// But IDEs (Cursor) also support parallel chat panels in one project, and real terminals support concurrent tabs - we can't
+    /// clear everything just because cwd / host match. The only criterion is "still alive": whether lastActivityAt is older than stalenessThreshold.
+    /// State can't be the criterion - `idle` isn't terminal; it's the resting state of a live session between turns (responding →
+    /// completed → idle), and a sibling panel that just answered drops to idle within seconds. Judging by terminal state would kill legitimate siblings.
     private static let stalenessThreshold: TimeInterval = 90
     private func pruneStaleSiblings(of new: Session) {
         let now = Date()
@@ -241,11 +241,11 @@ public final class EventRouter {
     }
 
     private func handleStateEvent(_ event: StateEvent) {
-        // 若 session 不存在（外部启动 + 跳过 SessionStart），按需即时创建。
-        // 仅"流程开端"类事件（user_prompt / pre_tool_use / permission_ask / ask_user / thinking_start）
-        // 才允许冷启建 session，其它（stop / error / post_tool_use / ask_user_resolved / session_end）
-        // 在缺少先行配对时大概率是迟到帧 / 手工 emit / 污染源——凭空建一个 session 然后立刻
-        // .completed/.idle 只会让用户看到莫名其妙的"僵尸气泡"。这类事件下 session 不存在就静默丢弃。
+        // If the session doesn't exist (started externally + SessionStart skipped), create it on demand.
+        // Only "start of flow" events (user_prompt / pre_tool_use / permission_ask / ask_user / thinking_start)
+        // may cold-create a session; others (stop / error / post_tool_use / ask_user_resolved / session_end)
+        // without a preceding pair are most likely late frames / manual emits / pollution - creating a session from nothing and immediately
+        // going .completed/.idle would just show the user a baffling "zombie bubble". Such events are silently dropped when the session doesn't exist.
         if registry.session(event.sessionId) == nil {
             switch event.event {
             case .sessionStart, .userPrompt, .preToolUse, .permissionAsk, .askUser, .thinkingStart:
@@ -267,10 +267,10 @@ public final class EventRouter {
             registry.upsert(session)
         }
 
-        // 用 event 携带的细节更新 session 字段。
+        // Update session fields with details carried by the event.
         registry.patch(event.sessionId) { s in
             if let cwd = event.cwd { s.cwd = cwd }
-            // 终端信息：以最近一次有值的 event 为准（旧 session restore 后也能补全）。
+            // Terminal info: use the latest event that has a value (also fills in after an old session is restored).
             if let app = event.terminalApp { s.terminalApp = app }
             if let tty = event.terminalTty { s.terminalTty = tty }
             if let tsid = event.terminalSessionId { s.terminalSessionId = tsid }
@@ -279,18 +279,18 @@ public final class EventRouter {
             case .userPrompt:
                 if let snippet = event.stringValue(forKey: "prompt") {
                     s.lastPromptSnippet = String(snippet.prefix(256))
-                    // 每次提问都刷新 title：会话标题随当前语境走，而不是冻结在第一次提问。
-                    // 否则用户连发几轮提问后，气泡 header 还停留在第一次的开头。
-                    // Claude Code 在 IDE 模式下会把 <ide_opened_file>/<ide_selection>/
-                    // <system-reminder> 等上下文块拼到 prompt 开头；直接 prefix(32) 会
-                    // 抓到 "<ide_opened_file>The user opened" 这种标签内容当标题。
-                    // 抽 title 前先剥掉所有领头的成对标签块，让标题落到用户真正写的那句。
+                    // Refresh the title on every prompt: the session title follows the current context instead of freezing on the first prompt.
+                    // Otherwise, after several prompts, the bubble header would still show the start of the first one.
+                    // In IDE mode, Claude Code prepends context blocks such as <ide_opened_file>/<ide_selection>/
+                    // <system-reminder> to the prompt; a plain prefix(32) would
+                    // grab tag content like "<ide_opened_file>The user opened" as the title.
+                    // Strip all leading paired tag blocks before extracting the title, so it lands on what the user actually wrote.
                     let titleSource = Self.stripLeadingContextTags(snippet)
                     let basis = titleSource.isEmpty ? snippet : titleSource
                     s.title = String(basis.prefix(32))
                 }
-                // 新一轮开始：清掉上一轮的 assistant 尾声，避免在"思考中"语境里
-                // 还显示几分钟前那段已不相关的回复。
+                // New turn: clear the previous turn's assistant ending so the "thinking" context
+                // doesn't still show an irrelevant reply from minutes ago.
                 s.lastAssistantMessage = nil
             case .askUser:
                 let q = event.stringValue(forKey: "tool_input.question")
@@ -298,8 +298,8 @@ public final class EventRouter {
                        ?? "Claude is waiting for your answer"
                 s.pendingQuestion = q
             case .stop:
-                // hopet-emit 已从 transcript 抽取最后一段 assistant 文本并截断到 120 字符；
-                // 此处直接落到 session 让默认气泡第二行渲染。空字符串视同没拿到，置 nil。
+                // hopet-emit has already extracted the last assistant text from the transcript and truncated it to 120 characters;
+                // store it on the session for the default bubble's second line. An empty string counts as missing and becomes nil.
                 if let msg = event.stringValue(forKey: "assistant_message") {
                     let trimmed = msg.trimmingCharacters(in: .whitespacesAndNewlines)
                     s.lastAssistantMessage = trimmed.isEmpty ? nil : trimmed
@@ -312,11 +312,11 @@ public final class EventRouter {
             }
         }
 
-        // 外部（终端 UI / Claude 自身）处理完待决策的信号：
-        // - postToolUse：上次 PermissionRequest 对应的工具已经真正执行（用户在终端 allow）。
-        // - error：工具失败（包括用户在终端 deny / 终端取消）。
-        // - askUserResolved：AskUserQuestion 已被回答（不管在哪一侧）。
-        // 三种情况下都把气泡上的待决策清掉，避免气泡停留成"假活"按钮。
+        // Signals that an external party (terminal UI / Claude itself) has handled the pending decision:
+        // - postToolUse: the tool for the last PermissionRequest actually ran (user allowed in the terminal).
+        // - error: the tool failed (including the user denying / cancelling in the terminal).
+        // - askUserResolved: AskUserQuestion has been answered (on either side).
+        // In all three cases clear the pending decision from the bubble so it doesn't linger as a "fake-alive" button.
         switch event.event {
         case .postToolUse, .error, .askUserResolved:
             permissionPrompter.cancelPending(sessionId: event.sessionId)
@@ -332,16 +332,16 @@ public final class EventRouter {
         }
     }
 
-    /// 匹配 prompt 头部的成对上下文块（`<ide_selection>` / `<system-reminder>` 等）。
-    /// 与 `Sources/hopet-emit/main.swift` 中同名工具是一份手工副本——AGENTS.md §2.1
-    /// 禁止 hopet-emit 反向依赖主 App 符号，两份需要同步修改。
+    /// Matches leading paired context blocks in the prompt (`<ide_selection>` / `<system-reminder>`, etc.).
+    /// This is a manual copy of the same-named helper in `Sources/hopet-emit/main.swift` - AGENTS.md §2.1
+    /// forbids hopet-emit from depending on main App symbols, so both copies must be changed together.
     private static let leadingContextTagRegex: NSRegularExpression = {
         let pattern = "\\A\\s*<([A-Za-z][A-Za-z0-9_-]*)(?:\\s[^>]*)?>[\\s\\S]*?</\\1>\\s*"
         return try! NSRegularExpression(pattern: pattern)
     }()
 
-    /// 反复剥掉 prompt 开头的成对上下文标签块，返回用户真正写的那段。
-    /// 全是标签或剥完为空时返回空串，调用方决定要不要回退到原文。
+    /// Repeatedly strips leading paired context tag blocks from the prompt and returns what the user actually wrote.
+    /// Returns an empty string if it's all tags or nothing remains; the caller decides whether to fall back to the original.
     static func stripLeadingContextTags(_ raw: String) -> String {
         var s = raw
         while true {

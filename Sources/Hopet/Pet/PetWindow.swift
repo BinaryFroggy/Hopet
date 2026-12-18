@@ -1,14 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// 宿主一只宠物的非激活、跨 Space、置顶 NSPanel。
+/// Non-activating, all-Spaces, floating NSPanel hosting the single pet.
 public final class PetWindow: NSPanel {
-    /// 宠物舞台宽度。海豹（128px）固定贴窗口底部，气泡列从海豹头顶自下往上堆；
-    /// 宽度按最宽气泡卡片（plan-approval = 320）+ 余量。窗口高度不再固定，而是由
-    /// PetStageView 按实际气泡数算出（见 `stageHeight(sessions:)`）并通过
-    /// PetWindowController 动态设到 frame——没气泡时窗口只够容纳海豹，避免顶部堆空白、
-    /// 海豹被钉在窗口底部拖不到屏幕上半部分。
-    /// 拖动通过 constrainFrameRect 约束到 screen.visibleFrame 内，不会跑到屏幕外。
+    /// Pet stage width. The seal (128px) is pinned to the window bottom and bubbles stack upward from above its head;
+    /// the width fits the widest bubble card (plan-approval = 320) plus margin. The window height is no longer fixed; instead
+    /// PetStageView computes it from the actual bubble count (see `stageHeight(sessions:)`) and
+    /// PetWindowController applies it to the frame dynamically. With no bubbles the window only fits the seal, avoiding empty space on top
+    /// and a seal pinned to the window bottom that can't be dragged into the upper half of the screen.
+    /// Dragging is constrained to screen.visibleFrame via constrainFrameRect, so it never leaves the screen.
     public static let stageWidth: CGFloat = 380
 
     public init(contentView: NSView, initialOrigin: CGPoint, initialHeight: CGFloat) {
@@ -34,13 +34,13 @@ public final class PetWindow: NSPanel {
     public override var canBecomeKey: Bool { true }
     public override var canBecomeMain: Bool { false }
 
-    /// 拖动 / 程序设置 frame 都路过它。把窗口完整约束到当前 screen 的 visibleFrame（去 menu bar / dock）。
-    /// 横向额外留 `horizontalEdgeInset` 边距，让海豹贴边时和屏幕边沿之间有视觉呼吸空间。
-    /// 窗口比 visibleFrame 大时退化为不强求贴齐，仅锁不出界。
+    /// Both dragging and programmatic frame changes pass through here. Fully constrains the window to the current screen's visibleFrame (minus menu bar / dock).
+    /// An extra `horizontalEdgeInset` margin is kept horizontally so the seal has some breathing room from the screen edge.
+    /// When the window is larger than visibleFrame it no longer insists on fitting, only on staying in bounds.
     private static let horizontalEdgeInset: CGFloat = 30
 
-    /// 纯函数 clamp：给定 rect 与 visibleFrame，按 horizontalEdgeInset 把 rect 锁进可视区。
-    /// AppKit 坐标 y 朝上：visible.minY 是 dock 上沿，maxY 是 menu bar 下沿。
+    /// Pure clamp function: given a rect and visibleFrame, locks the rect into the visible area using horizontalEdgeInset.
+    /// AppKit coordinates have y pointing up: visible.minY is the top of the dock, maxY is the bottom of the menu bar.
     private static func clamp(_ rect: NSRect, into visible: NSRect) -> NSRect {
         var r = rect
         if r.width + horizontalEdgeInset * 2 <= visible.width {
@@ -53,8 +53,8 @@ public final class PetWindow: NSPanel {
         return r
     }
 
-    /// isMovableByWindowBackground 拖动直接调 setFrameOrigin，绕过 constrainFrameRect，
-    /// 必须在这里截一道才能让左右上下都被 clamp。
+    /// isMovableByWindowBackground dragging calls setFrameOrigin directly, bypassing constrainFrameRect,
+    /// so it must be intercepted here for all four sides to be clamped.
     public override func setFrameOrigin(_ point: NSPoint) {
         super.setFrameOrigin(constrainFrameRect(NSRect(origin: point, size: frame.size), to: self.screen).origin)
     }
@@ -63,7 +63,7 @@ public final class PetWindow: NSPanel {
         super.setFrame(constrainFrameRect(frameRect, to: self.screen), display: flag)
     }
 
-    /// 系统路径（zoom / 多屏切换 / NSWindowRestoration）+ setFrame/setFrameOrigin 都走这一条。
+    /// System paths (zoom / display switching / NSWindowRestoration) + setFrame/setFrameOrigin all go through this.
     public override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
         let target = screen ?? self.screen ?? NSScreen.main
         guard let visible = target?.visibleFrame else { return frameRect }
@@ -71,9 +71,9 @@ public final class PetWindow: NSPanel {
     }
 }
 
-/// `NSHostingView` 子类：让窗口非 key 时的第一次点击直接送到按钮，
-/// 而不是被 macOS 用来"激活窗口"吞掉（典型场景：用户在 Claude 终端里时
-/// 切回宠物气泡按「允许」会感觉第一次没反应）。
+/// `NSHostingView` subclass: delivers the first click straight to the button while the window isn't key,
+/// instead of macOS swallowing it to "activate the window" (typical case: the user is in the Claude terminal,
+/// switches to the pet bubble and clicks "Allow", and the first click seems to do nothing).
 public final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
     public override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

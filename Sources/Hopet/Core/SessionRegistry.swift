@@ -1,14 +1,14 @@
 import Foundation
 import Combine
 
-/// 所有活跃 Session 的注册表。线程安全（@MainActor，配合 Combine UI 链路）。
+/// Registry of all active sessions. Thread-safe (@MainActor, paired with the Combine UI pipeline).
 @MainActor
 public final class SessionRegistry: ObservableObject {
     @Published public private(set) var sessions: [String: Session] = [:]
-    /// 全局唯一宠物（v0.x 起：所有 AI 工具共用一只）。
+    /// The single global pet (since v0.x, all AI tools share one).
     @Published public private(set) var pet: PetInstance
 
-    /// 「单 session 状态变化 / 加入 / 移除」的细粒度变更广播。
+    /// Fine-grained change broadcast for "single session state changed / added / removed".
     public let mutations = PassthroughSubject<Mutation, Never>()
 
     public enum Mutation: Sendable {
@@ -22,7 +22,7 @@ public final class SessionRegistry: ObservableObject {
         self.pet = PetInstance(screenPosition: Self.defaultPosition())
     }
 
-    /// 全局宠物默认位置。后续若引入位置持久化，会读 ConfigStore。
+    /// Default position of the global pet. If position persistence is added later, it will read from ConfigStore.
     private static func defaultPosition() -> CGPoint {
         CGPoint(x: 1400, y: 200)
     }
@@ -48,7 +48,7 @@ public final class SessionRegistry: ObservableObject {
         mutations.send(.removed(sessionId: sessionId, tool: s.tool))
     }
 
-    /// 单点状态切换。会广播 stateChanged。
+    /// Single point for state transitions. Broadcasts stateChanged.
     public func transition(sessionId: String, to newState: PetState, at timestamp: Date = Date()) {
         guard var s = sessions[sessionId] else { return }
         let old = s.currentState
@@ -69,12 +69,12 @@ public final class SessionRegistry: ObservableObject {
         mutations.send(.fieldsUpdated(sessionId: sessionId))
     }
 
-    /// 同工具的活跃 session。`EventRouter.pruneStaleSiblings` 等仍按 tool 维度判定"同一终端的躺尸"。
+    /// Active sessions of the same tool. `EventRouter.pruneStaleSiblings` etc. still judge "dead sessions in the same terminal" per tool.
     public func activeSessions(of tool: AITool) -> [Session] {
         sessions.values.filter { $0.tool == tool }
     }
 
-    /// 所有活跃 session（跨 tool）。PetAggregator / PetStageView 消费此列表。
+    /// All active sessions (across tools). Consumed by PetAggregator / PetStageView.
     public var activeSessions: [Session] {
         Array(sessions.values)
     }

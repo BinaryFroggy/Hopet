@@ -1,18 +1,18 @@
 import SwiftUI
 
-/// 像素风视觉的色值与几何 token。所有面板控件与气泡共用同一组数值，
-/// 保证从宠物气泡到 Preferences 卡片像素级同源。See preferences.md §11.3.
+/// Color and geometry tokens for the pixel-art look. All panel controls and bubbles share the same values,
+/// keeping everything from pet bubbles to Preferences cards pixel-identical. See preferences.md §11.3.
 enum PixelPalette {
-    /// 像素 pitch：圆角阶梯 / 阴影偏移按这个量化。
+    /// Pixel pitch: stepped corners / shadow offsets are quantized to this.
     static let pixel: CGFloat = 2
 
-    /// 描边色：硬黑（亮 / 暗共用，不随主题变化）。
+    /// Stroke color: hard black (shared by light / dark, independent of theme).
     static let stroke = Color.black.opacity(0.85)
 
-    /// 块状阴影色。
+    /// Block shadow color.
     static let shadow = Color.black.opacity(0.22)
 
-    /// 参考图同源的像素主色：蓝描边 + 粉 / 黄 / 青 / 绿点缀。
+    /// Primary pixel colors matching the reference art: blue stroke + pink / yellow / cyan / green accents.
     static let chromeBlue = Color(red: 0.04, green: 0.42, blue: 0.86)
     static let candyPink = Color(red: 0.98, green: 0.50, blue: 0.78)
     static let lemon = Color(red: 0.99, green: 0.93, blue: 0.38)
@@ -20,14 +20,14 @@ enum PixelPalette {
     static let sky = Color(red: 0.56, green: 0.92, blue: 0.98)
     static let cream = Color(red: 1.00, green: 1.00, blue: 0.94)
 
-    /// 卡片底色：light 近白冷调，dark 深冷调。
+    /// Card background: cool near-white in light, deep cool tone in dark.
     static func base(_ scheme: ColorScheme) -> Color {
         scheme == .dark
             ? Color(red: 0.13, green: 0.13, blue: 0.16)
             : Color(red: 0.97, green: 0.97, blue: 0.99)
     }
 
-    /// 面板底色：light 使用参考图的淡蓝网格；dark 保留冷暗底但提高蓝色可读性。
+    /// Panel background: light uses the reference art's pale blue grid; dark keeps a cool dark base with more readable blue.
     static func panelBase(_ scheme: ColorScheme) -> Color {
         scheme == .dark
             ? Color(red: 0.08, green: 0.10, blue: 0.14)
@@ -50,24 +50,24 @@ enum PixelPalette {
         scheme == .dark ? Color.white.opacity(0.58) : Color.black.opacity(0.52)
     }
 
-    /// 次操作按钮的文字色：浅色模式下用深灰（避免使用 chromeBlue 蓝字带来的"全场都是品牌色"），
-    /// 暗色模式沿用 ink 的白字保持可读。See preferences.md §11.4。
+    /// Text color for secondary buttons: dark gray in light mode (avoids chromeBlue text making "everything brand-colored"),
+    /// dark mode keeps ink's white text for readability. See preferences.md §11.4.
     static func buttonInk(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color.white.opacity(0.92) : Color.black.opacity(0.78)
     }
 
-    /// 主题强调色覆盖底色的染色比例。dark 拉高饱和度。
+    /// Tint ratio of the theme accent over the base color. Higher saturation in dark.
     static func accentTint(_ scheme: ColorScheme) -> Double {
         scheme == .dark ? 0.40 : 0.10
     }
 
-    /// 顶部高光带不透明度。dark 压暗避免过曝。
+    /// Opacity of the top highlight band. Dimmed in dark to avoid overexposure.
     static func topHighlight(_ scheme: ColorScheme) -> Double {
         scheme == .dark ? 0.18 : 0.45
     }
 }
 
-/// Preferences 的淡蓝 / 粉色像素网格背景。只画直线与矩形色带，避免现代渐变感。
+/// Pale blue / pink pixel grid background for Preferences. Draws only straight lines and rectangular bands, avoiding a modern gradient look.
 /// See preferences.md §11.3.
 struct PixelGridBackground: View {
     @Environment(\.colorScheme) private var colorScheme
@@ -107,14 +107,14 @@ struct PixelGridBackground: View {
     }
 }
 
-/// 8-bit 像素风外壳：阶梯像素圆角 + 主体填充 + 顶部高光 + 块状阴影。所有几何沿 `pixelSize` 方格对齐，
-/// 圆角处呈现可见的 2pt 颗粒阶梯——视觉上对齐参考素材的复古 UI 边缘，与小海豹 sprite 同语言。
-/// 描边宽度 / 颜色独立可调：leader session 偏好略粗的黑描边（强调），其余气泡保持基础粗细。
+/// 8-bit pixel shell: stepped pixel corners + body fill + top highlight + block shadow. All geometry aligns to the `pixelSize` grid,
+/// giving visible 2pt stepped grain at the corners, matching the retro UI edges of the reference art and the baby seal sprite.
+/// Stroke width / color are adjustable independently: the leader session prefers a slightly thicker black stroke (emphasis), other bubbles keep the base width.
 ///
-/// 配色随系统 colorScheme 切换：
-/// - light：近白冷调底 + accent 10% 轻染 + 顶部白高光，搭配系统 .primary 黑字。
-/// - dark：深冷调底 + accent 40% 强染（"夜晚饱和度拉高"），顶高光压暗，搭配 .primary 白字
-///   仍保持 4:1+ 对比度（包括最亮的 askUser 黄）。
+/// Colors follow the system colorScheme:
+/// - light: cool near-white base + 10% accent tint + white top highlight, paired with the system .primary black text.
+/// - dark: deep cool base + 40% accent tint ("more saturated at night"), dimmed top highlight, paired with .primary white text
+///   while keeping 4:1+ contrast (including the brightest askUser yellow).
 ///
 /// See preferences.md §11.2.1.
 struct PixelChrome: ViewModifier {
@@ -132,7 +132,7 @@ struct PixelChrome: ViewModifier {
         let topHighlight = PixelPalette.topHighlight(colorScheme)
 
         return content
-            .padding(strokeInset + 1)  // 让内容不撞到内层亮边
+            .padding(strokeInset + 1)  // Keep content off the inner light edge
             .background(
                 GeometryReader { _ in
                     let cr = self.cornerRadius
@@ -142,17 +142,17 @@ struct PixelChrome: ViewModifier {
                         pixelSize: pixel
                     )
                     ZStack {
-                        // 1. 块状像素阴影：硬偏移、无模糊，边缘也是阶梯像素。
+                        // 1. Block pixel shadow: hard offset, no blur, stepped pixel edges too.
                         outer
                             .fill(PixelPalette.shadow)
                             .offset(x: 0, y: pixel * 2)
-                        // 2. 描边底（外层 shape 整面填描边色，内层填浅色后只剩 strokeInset 宽的描边）。
+                        // 2. Stroke base (the outer shape is filled with the stroke color; once the inner layer is filled, only a strokeInset-wide stroke remains).
                         outer.fill(strokeColor)
-                        // 3. 内层：base 主体 + accent 染色（夜晚比例更高） + 顶部高光带。padding(strokeInset) 让其向内缩。
+                        // 3. Inner layer: base body + accent tint (higher ratio at night) + top highlight band. padding(strokeInset) insets it.
                         ZStack {
                             inner.fill(baseFill)
                             inner.fill(accent.opacity(accentTint))
-                            // 顶部 4px 像素高光带，强调"自上而来的光源"。
+                            // 4px pixel highlight band at the top, emphasizing "light from above".
                             inner
                                 .fill(Color.white.opacity(topHighlight))
                                 .mask(
@@ -169,8 +169,8 @@ struct PixelChrome: ViewModifier {
     }
 }
 
-/// 像素化圆角矩形：把 4 个圆角拆成 `pixelSize` 大小的方格阶梯，整体呈现 8-bit UI 边缘的颗粒感。
-/// 对每个角，按距离角心的圆形判定填哪些方格；中心由两条贯穿矩形构成，避免任何角度漏接。
+/// Pixelated rounded rectangle: splits the 4 corners into a staircase of `pixelSize` squares, giving the grain of 8-bit UI edges.
+/// For each corner, squares are filled based on a circle test against the corner center; the middle is two spanning rectangles so no angle leaks.
 ///
 /// See preferences.md §11.2.1.
 struct PixelRoundedRectangle: Shape {
@@ -180,7 +180,7 @@ struct PixelRoundedRectangle: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         let r = max(0, min(cornerRadius, min(rect.width, rect.height) / 2))
-        // 中央贯通条：上下穿过的中柱 + 左右穿过的中横，两者并集 = 矩形 - 4 个角的方形空洞。
+        // Central spanning bars: a vertical column + a horizontal bar; their union = the rectangle minus the 4 square corner holes.
         if rect.width > 2 * r {
             path.addRect(CGRect(x: rect.minX + r, y: rect.minY,
                                 width: rect.width - 2 * r, height: rect.height))
@@ -190,7 +190,7 @@ struct PixelRoundedRectangle: Shape {
                                 width: rect.width, height: rect.height - 2 * r))
         }
 
-        // 4 个角：grid 采样，距离 corner anchor < r 的方格填入。
+        // 4 corners: sample the grid and fill squares whose distance to the corner anchor is < r.
         let cells = max(1, Int(round(r / pixelSize)))
         guard cells > 0 else { return path }
         let cell = r / CGFloat(cells)
@@ -220,11 +220,11 @@ struct PixelRoundedRectangle: Shape {
     }
 }
 
-/// 8-bit 风按钮样式。
-/// - prominent=true：实色填充（主操作）。
-/// - prominent=false：浅色填充 + 深描边（次操作）。
-/// - compact=true：缩小字号 / padding / 描边粗细，给 Tab 栏等横排密集场合用。
-/// 共同点：圆角 4px、硬黑描边、块状下沿、内部高光；按下时整体下移模拟"按入"。
+/// 8-bit style button.
+/// - prominent=true: solid fill (primary action).
+/// - prominent=false: light fill + dark stroke (secondary action).
+/// - compact=true: smaller font / padding / stroke, for dense horizontal rows like the tab bar.
+/// Common traits: 4px corners, hard black stroke, block bottom edge, inner highlight; shifts down when pressed to simulate "pressing in".
 ///
 /// See preferences.md §11.2.1.
 struct PixelButtonStyle: ButtonStyle {
@@ -250,10 +250,10 @@ struct PixelButtonStyle: ButtonStyle {
     }
 }
 
-/// PixelButtonStyle 的实际渲染。拆成独立 View 是为了让 `@State flashPressed` 持有
-/// "按下后短暂保留高亮"的状态——某些按钮 action（sheet / modal / 状态切换会立即重建视图）
-/// 会瞬间吃掉 `configuration.isPressed`，单帧 `isPressed=true` 不够 SwiftUI 渲染出动效。
-/// 这里在 onChange(isPressed) 上升沿点亮 flash，下沿延 120ms 关掉，保证用户能看到。
+/// The actual rendering of PixelButtonStyle. It is a separate View so that `@State flashPressed` can hold
+/// a "keep the highlight briefly after press" state: some button actions (sheet / modal / state changes that rebuild the view immediately)
+/// swallow `configuration.isPressed` instantly, and a single frame of `isPressed=true` isn't enough for SwiftUI to render the effect.
+/// Here the flash turns on at the rising edge of onChange(isPressed) and off 120ms after the falling edge, so the user can see it.
 private struct PixelButtonBody: View {
     let configuration: ButtonStyle.Configuration
     let tint: Color
@@ -286,7 +286,7 @@ private struct PixelButtonBody: View {
                     if prominent {
                         shape.fill(tint)
                         if pressed {
-                            // 按下时叠一层暗色让 prominent 按钮"陷下去"的对比更明显。
+                            // Overlay a dark layer while pressed so the prominent button "sinks in" with clearer contrast.
                             shape.fill(Color.black.opacity(0.18))
                         }
                     } else {
@@ -321,7 +321,7 @@ private struct PixelButtonBody: View {
 }
 
 extension View {
-    /// 便捷：用 `PixelChrome` 包裹任意 View。See preferences.md §11.2.
+    /// Convenience: wrap any View in `PixelChrome`. See preferences.md §11.2.
     func pixelChrome(
         cornerRadius: CGFloat = 6,
         accent: Color = .clear,

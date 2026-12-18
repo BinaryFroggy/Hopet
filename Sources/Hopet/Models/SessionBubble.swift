@@ -1,16 +1,16 @@
 import Foundation
 
-/// 列入会话气泡列表的一个会话视图模型。1:1 绑定一个 sessionId。
+/// View model for one session in the session bubble list. Bound 1:1 to a sessionId.
 public struct SessionBubble: Identifiable, Sendable {
     public let id: String
     public let tool: AITool
     public var displayTitle: String
-    /// 是否有用户/AI 写入的真实标题。`false` 时 displayTitle 是从 cwd 回退出来的占位，
-    /// 视图应避免再单独渲染"标题"，否则会和目录行重复。
+    /// Whether there's a real title written by the user/AI. When `false`, displayTitle is a placeholder derived from cwd,
+    /// and the view should avoid rendering a separate "title", or it would duplicate the directory row.
     public var hasTitle: Bool
     public var displayCwd: String
     public var state: PetState
-    /// Stop hook 抽到的最近一次 Claude 回复开头（已 ≤120 字符）。默认卡片第二行渲染用；nil 时不渲染。
+    /// Opening of the latest Claude reply extracted by the Stop hook (already ≤120 chars). Rendered as the default card's second line; not rendered when nil.
     public var lastAssistantMessage: String?
     public var pendingQuestion: String?
     public var pendingAskUser: PendingAskUser?

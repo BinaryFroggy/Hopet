@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Preferences 窗口根视图。自绘 PixelTabBar + 内容区，整体跑在 `PixelGridBackground` 背景里，
-/// 与桌面宠物气泡 / 刘海条同语言。窗口标题栏由 `PreferencesWindowController` 配置为透明，
-/// 让像素背景从顶端铺到底端（红黄绿按钮浮在像素背景上保留系统外观）。
+/// Root view of the Preferences window. A custom PixelTabBar + content area, all drawn on a `PixelGridBackground`,
+/// matching the desktop pet bubbles and notch bar. `PreferencesWindowController` makes the titlebar transparent
+/// so the pixel background spans top to bottom (the traffic-light buttons keep their system look on top of it).
 /// See preferences.md §11.5.
 public struct PreferencesView: View {
     @ObservedObject var registry: SessionRegistry
@@ -30,7 +30,7 @@ public struct PreferencesView: View {
         ZStack {
             PixelGridBackground()
             VStack(spacing: 10) {
-                // 顶部留白让系统红黄绿按钮浮在像素背景上。
+                // Top padding so the system traffic-light buttons float over the pixel background.
                 Color.clear.frame(height: 24)
                 PixelTabBar(selection: $activeTab)
                     .padding(.horizontal, 12)
@@ -65,7 +65,7 @@ public struct PreferencesView: View {
     }
 }
 
-/// Tab 标识。顺序与 `PixelTabBar` 渲染顺序一致。See preferences.md §2.
+/// Tab identifier. Order matches the `PixelTabBar` rendering order. See preferences.md §2.
 enum PreferencesTab: String, CaseIterable, Hashable {
     case overview, themes, appearance, bindings, hooks, behavior, notifications, about
 
@@ -83,8 +83,8 @@ enum PreferencesTab: String, CaseIterable, Hashable {
     }
 }
 
-/// 自绘像素分段 Tab 栏：替代系统 TabView 顶部分段，与气泡按钮同语言。
-/// 每个 Tab 是 `PixelButtonStyle(compact: true)`，选中态切到 prominent + candyPink。
+/// Custom pixel segmented tab bar: replaces the system TabView segments, matching the bubble buttons.
+/// Each tab is a `PixelButtonStyle(compact: true)`; the selected one switches to prominent + candyPink.
 /// See preferences.md §11.2.2.
 struct PixelTabBar: View {
     @Binding var selection: PreferencesTab

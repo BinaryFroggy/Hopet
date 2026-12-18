@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// 宠物主体。主题提供逐帧动画时显示动画，否则回退到文字徽章。
+/// The pet itself. Shows the animation when the theme provides frame animations, otherwise falls back to a text badge.
 public struct PetBadgeView: View {
-    /// 渲染框尺寸；PetStageView 的视口高度计算依赖该值，必须保持单一来源。
+    /// Render box size; PetStageView's viewport height calculation depends on it, so it must remain the single source of truth.
     public static let renderedSize: CGFloat = 128
 
     public let state: PetState

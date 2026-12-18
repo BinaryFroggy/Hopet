@@ -6,7 +6,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBar: MenuBarItem?
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
-        // 菜单栏型 App，不出现在 Dock。
+        // Menu bar app; does not appear in the Dock.
         NSApp.setActivationPolicy(.accessory)
 
         let router = SceneRouter()

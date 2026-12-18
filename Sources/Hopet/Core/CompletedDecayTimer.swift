@@ -1,6 +1,6 @@
 import Foundation
 
-/// completed → idle 的 2s 延迟降级，以及陈旧 session 清理（默认 10 分钟无事件）。
+/// Demotes completed → idle after 2s, and prunes stale sessions (default: 10 minutes without events).
 @MainActor
 public final class CompletedDecayTimer {
     private unowned let registry: SessionRegistry
@@ -24,20 +24,20 @@ public final class CompletedDecayTimer {
         timer = nil
     }
 
-    /// 陈旧阈值：超过这个时长没有任何事件视为僵尸 session。
-    /// VS Code Claude 插件等场景不发 SessionEnd hook，会堆积，所以阈值不能过宽。
+    /// Staleness threshold: a session with no events for longer than this is considered a zombie.
+    /// Some hosts (e.g. the VS Code Claude extension) never send SessionEnd, so sessions pile up; keep this threshold tight.
     private let staleThreshold: TimeInterval = 600  // 10 min
 
     private func tick() {
         let now = Date()
         for (id, session) in registry.sessions {
-            // completed → idle 2s 后
+            // completed → idle after 2s
             if session.currentState == .completed,
                now.timeIntervalSince(session.stateSince) >= 2 {
                 registry.transition(sessionId: id, to: .idle, at: now)
             }
 
-            // 长时间无事件 → 移除（基于 lastActivityAt，不再用 stateSince）。
+            // No events for a long time → remove (based on lastActivityAt, no longer stateSince).
             if now.timeIntervalSince(session.lastActivityAt) >= staleThreshold {
                 registry.remove(id)
             }

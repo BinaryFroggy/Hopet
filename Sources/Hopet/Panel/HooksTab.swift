@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// 监听设置：每个工具一行 Toggle，软静音开关（折中策略）。
-/// hook 在 App 启动时已落盘到 ~/.claude/settings.json / ~/.codex/hooks.json，
-/// 这里的 toggle 不影响 hook 文件本身。off 时：EventRouter 静默丢弃事件，
-/// 同时 SceneRouter 立即清掉该工具下无待决策的气泡；仍挂着 permission/askUser
-/// 的气泡留到用户落决策后再清。See preferences.md §3 / §6.1 / §11.6。
+/// Listener settings: one toggle per tool, acting as a soft mute (a compromise approach).
+/// Hooks are already written to ~/.claude/settings.json / ~/.codex/hooks.json at app launch;
+/// these toggles do not touch the hook files themselves. When off, EventRouter silently drops events,
+/// and SceneRouter immediately clears that tool's bubbles that have no pending decision; bubbles still holding
+/// permission/askUser stay until the user decides. See preferences.md §3 / §6.1 / §11.6.
 struct HooksTab: View {
     let installer: HookInstaller
     @ObservedObject var configStore: ConfigStore

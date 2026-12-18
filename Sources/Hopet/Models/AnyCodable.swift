@@ -1,7 +1,7 @@
 import Foundation
 
-/// 适配任意 JSON 标量/对象/数组的 Codable 包装器。
-/// 仅用于 StateEvent.payload；内部会保留嵌套结构以便点号路径取值。
+/// Codable wrapper for any JSON scalar/object/array.
+/// Used only for StateEvent.payload; keeps nested structure so values can be read by dotted path.
 public struct AnyCodable: Codable, Sendable {
     public let value: Any
 
@@ -39,7 +39,7 @@ public struct AnyCodable: Codable, Sendable {
 }
 
 extension AnyCodable {
-    /// 按点号路径（如 "tool_input.command"）从嵌套字典里取值，找不到返回 nil。
+    /// Reads a value from nested dictionaries by dotted path (e.g. "tool_input.command"); returns nil if not found.
     public static func value(at path: String, in dict: [String: Any]) -> Any? {
         let parts = path.split(separator: ".").map(String.init)
         var cursor: Any = dict

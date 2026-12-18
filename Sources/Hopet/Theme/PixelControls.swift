@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 像素风卡片：`PixelChrome` 的便捷外壳，统一卡片 padding 与圆角。
+/// Pixel-style card: a convenience shell around `PixelChrome` that unifies card padding and corner radius.
 /// See preferences.md §11.2.2.
 struct PixelCard<Content: View>: View {
     let title: String?
@@ -67,11 +67,11 @@ private struct PixelCardCaption: View {
     }
 }
 
-/// 像素方块开关：替代 SwiftUI `Toggle`。两态：
-/// - off：灰底空心方框 + 黑描边
-/// - on ：accent 染色实心方框 + 黑描边
+/// Pixel square switch: replaces SwiftUI `Toggle`. Two states:
+/// - off: gray hollow square + black stroke
+/// - on : accent-tinted filled square + black stroke
 ///
-/// 自绘按钮显式透传 toggle 语义，避免把系统 checkbox 视觉混进像素面板。
+/// The custom button explicitly forwards toggle semantics, avoiding mixing system checkbox visuals into the pixel panel.
 struct PixelToggle: View {
     @Environment(\.colorScheme) private var colorScheme
     @Binding var isOn: Bool
@@ -116,7 +116,7 @@ struct PixelToggle: View {
     }
 }
 
-/// 单行 `label + PixelToggle` 行：BehaviorTab / NotificationsTab 等多 Toggle 面板的复用单位。
+/// A single `label + PixelToggle` row: the reusable unit for multi-toggle panels like BehaviorTab / NotificationsTab.
 /// See preferences.md §11.6.
 struct PixelToggleRow: View {
     let label: String
@@ -132,8 +132,8 @@ struct PixelToggleRow: View {
     }
 }
 
-/// 像素分段控件：替代 SwiftUI `Picker(.segmented)`。每段是 `PixelButtonStyle`，
-/// 选中段切到 prominent 风格，未选中段保持 secondary。
+/// Pixel segmented control: replaces SwiftUI `Picker(.segmented)`. Each segment is a `PixelButtonStyle`;
+/// the selected segment switches to prominent style, unselected ones stay secondary.
 /// See preferences.md §11.2.2 / §11.6.
 struct PixelSegmentedControl<Value: Hashable>: View {
     @Binding var selection: Value

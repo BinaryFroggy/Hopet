@@ -3,7 +3,7 @@ import os
 
 public enum LogLevel: String { case debug, info, warn, error }
 
-/// 极简日志：osLog + 可选写入 ~/.hopet/logs/hopet.log。
+/// Minimal logging: osLog + optional write to ~/.hopet/logs/hopet.log.
 public enum HopetLog {
     private static let logger = Logger(subsystem: "com.hopet.app", category: "core")
     public static var level: LogLevel = .info
@@ -13,13 +13,13 @@ public enum HopetLog {
     public static func warn(_ msg: @autoclosure () -> String)  { emit(.warn,  msg()) }
     public static func error(_ msg: @autoclosure () -> String) { emit(.error, msg()) }
 
-    /// 始终写入 stderr，带 `[hopet][tag]` 前缀。用于 `swift run` 终端追踪事件流。
-    /// 不走 level 过滤、不走 os.Logger（os.Logger 由 debug/info/warn/error 负责）。
+    /// Always writes to stderr with a `[hopet][tag]` prefix. Used to trace the event stream in a `swift run` terminal.
+    /// Bypasses level filtering and os.Logger (os.Logger is handled by debug/info/warn/error).
     public static func trace(_ tag: String, _ msg: String) {
         FileHandle.standardError.write(Data("[hopet][\(tag)] \(msg)\n".utf8))
     }
 
-    /// `trace` 的无 tag 版本，写出 `[hopet] msg`。
+    /// Untagged variant of `trace`; writes `[hopet] msg`.
     public static func trace(_ msg: String) {
         FileHandle.standardError.write(Data("[hopet] \(msg)\n".utf8))
     }

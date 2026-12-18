@@ -1,7 +1,7 @@
 import Foundation
 
-/// 内置 Hopi 主题。8 个 PetState 各自接入一段像素风小海豹逐帧动画；
-/// glyph 保留作为渲染失败时的文字回退。
+/// Built-in Hopi theme. Each of the 8 PetStates has its own pixel-art baby seal frame animation;
+/// the glyph remains as a text fallback when rendering fails.
 public enum DefaultTheme {
     public static let hopi = ThemePackage(
         id: "hopi.default",
@@ -23,10 +23,10 @@ public enum DefaultTheme {
     )
 
     private static func hopiAnimations() -> [PetState: FrameAnimation] {
-        // 目录名严格对齐 PetState.rawValue（与 user theme manifest.json 的 animation
-        // key 同一套 kebab-case slug），字典只承担 PetState → 目录的拼接。
-        // seal-responding 的帧已经在 sprite 阶段按 0.82 缩好并居中（详见
-        // scripts/build-pet-animation.py 的 --scale 用法），渲染层不再做二次缩放。
+        // Directory names match PetState.rawValue exactly (the same kebab-case slugs as the animation
+        // keys in a user theme's manifest.json); the dictionary only maps PetState -> directory.
+        // seal-responding frames are already scaled by 0.82 and centered at the sprite stage (see
+        // the --scale usage in scripts/build-pet-animation.py); the render layer does no second scaling.
         let suffix: [PetState: String] = [
             .idle:             "seal-idle",
             .thinking:         "seal-thinking",

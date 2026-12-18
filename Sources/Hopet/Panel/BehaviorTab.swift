@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 行为偏好：开机自启、刘海条、终端、日志级别。所有控件用像素风部件，全 monospaced。
+/// Behavior preferences: launch at login, notch bar, terminal, log level. All controls are pixel-style widgets, all monospaced.
 /// See preferences.md §11.6.
 struct BehaviorTab: View {
     @AppStorage("general.launchAtLogin")        private var launchAtLogin: Bool = false

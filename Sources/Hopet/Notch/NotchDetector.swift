@@ -1,19 +1,19 @@
 import AppKit
 
-/// 检测主屏是否有刘海，并给出灵动岛在 collapsed / expanded 两种态下的 rect。
+/// Detects whether the main screen has a notch and provides the Dynamic Island rect for the collapsed / expanded states.
 public enum NotchDetector {
     public struct Layout {
         public let hasNotch: Bool
         public let screen: NSScreen
-        /// 顶部纯黑保留区：有刘海屏覆盖从屏幕顶端到系统 safe area 底部的区域，
-        /// 防止物理刘海下沿与菜单栏底部之间露出缝隙。
+        /// Solid black reserved area at the top: on notched screens it covers from the top edge to the bottom of the system safe area,
+        /// preventing a gap between the physical notch's lower edge and the bottom of the menu bar.
         public let notchReservedHeight: CGFloat
-        /// collapsed 态真正承载状态文字 / 色点的底部条高度。
+        /// Height of the bottom strip that actually carries the status text / dot in the collapsed state.
         public let collapsedStripHeight: CGFloat
-        /// collapsed 态：有刘海时从屏幕顶端开始；无刘海时贴菜单栏下沿。
+        /// Collapsed state: starts at the screen's top edge with a notch; sits below the menu bar without one.
         public let topBarRect: CGRect
-        /// expanded 态最大区域：有刘海时从屏幕顶端向下延伸，无刘海时从菜单栏下沿向下延伸。
-        /// 实际高度由内容测量后再包裹，最多不超过该 rect 的高度。
+        /// Maximum area of the expanded state: extends down from the screen top with a notch, from below the menu bar without one.
+        /// The actual height wraps the measured content and never exceeds this rect's height.
         public let expandedRect: CGRect
     }
 
@@ -21,15 +21,15 @@ public enum NotchDetector {
         let rect: CGRect
     }
 
-    /// collapsed 态优先贴近物理刘海宽度，避免默认态变成横跨菜单栏的大胶囊。
+    /// The collapsed state prefers to match the physical notch width, so the default doesn't become a wide capsule across the menu bar.
     private static let fallbackCollapsedWidth: CGFloat = 184
     private static let collapsedMinWidth: CGFloat = 160
     private static let collapsedMaxWidth: CGFloat = 220
     private static let collapsedNotchPadding: CGFloat = 0
     private static let collapsedStripHeight: CGFloat = 26
-    /// expanded 态最大宽度（pt）。从 collapsed 宽度向两侧展开。
+    /// Maximum width of the expanded state (pt). Expands to both sides from the collapsed width.
     private static let expandedMaxWidth: CGFloat = 560
-    /// expanded 区域距屏边的最小留白。
+    /// Minimum margin between the expanded area and the screen edge.
     private static let expandedSideMargin: CGFloat = 48
 
     public static func detect() -> Layout? {

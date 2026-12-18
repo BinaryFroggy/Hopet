@@ -85,10 +85,10 @@ guard let toolRaw = args.tool, let eventRaw = args.event else {
 
 // MARK: - Read stdin (hook payload)
 
-// 必须用 readDataToEndOfFile 阻塞等到 cc close stdin —— availableData 是非阻塞的，
-// 在 cc fork+pipe 还没写完 payload 时就会返回空 Data，导致下游 session_id 兜底成
-// `anon-XXXX`、payload 为空。Hopet 侧 EventRouter 把 `anon-` 前缀直接当 subagent 丢，
-// 配对的 PostToolUse 因此永远不到 cancelPending，权限气泡卡死、宠物状态不切。
+// Must use readDataToEndOfFile to block until cc closes stdin - availableData is non-blocking
+// and returns empty Data if cc's fork+pipe hasn't finished writing the payload, so session_id downstream falls back to
+// `anon-XXXX` with an empty payload. Hopet's EventRouter drops the `anon-` prefix as a subagent,
+// so the paired PostToolUse never reaches cancelPending, the permission bubble gets stuck and the pet state doesn't change.
 let stdin = FileHandle.standardInput
 let stdinData = stdin.readDataToEndOfFile()
 var hookJson: [String: Any]
@@ -100,11 +100,11 @@ if stdinData.isEmpty {
     hookJson = [:]
 }
 
-// MARK: - Codex rollout 文件名解析
+// MARK: - Codex rollout filename parsing
 //
-// Codex 把 session 持久化到 `~/.codex/sessions/.../rollout-<iso>-<uuid>.jsonl`，hook payload
-// 的 `transcript_path` 就是这个路径。session_id 字段经常为空，但文件名的 UUID 是稳定唯一的。
-// 提取 UUID 用作兜底 sessionId，避免 EventRouter 把 anon-XXXX 当 subagent 丢。
+// Codex persists sessions to `~/.codex/sessions/.../rollout-<iso>-<uuid>.jsonl`, and the hook payload's
+// `transcript_path` is that path. The session_id field is often empty, but the UUID in the filename is stable and unique.
+// Extract the UUID as a fallback sessionId so EventRouter doesn't drop anon-XXXX as a subagent.
 private let codexRolloutUuidRegex: NSRegularExpression = {
     let pattern = "rollout-.+-([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\\.jsonl$"
     return try! NSRegularExpression(pattern: pattern)
@@ -140,10 +140,10 @@ func stringify(_ any: Any?) -> String? {
     return nil
 }
 
-// 这里必须先剥再截断到 256：选中的代码常常超过 256 字符，截掉闭合标签后 EventRouter
-// 的正则匹配不到，title 就会变成 "<ide_selection>The user selected...". 与
-// `EventRouter.stripLeadingContextTags` 是同一份正则——AGENTS.md §2.1 禁止 hopet-emit
-// 反向依赖主 App 符号，两份需要同步修改。
+// Strip first, then truncate to 256: selected code often exceeds 256 characters, and once the closing tag is cut off EventRouter's
+// regex no longer matches, so the title becomes "<ide_selection>The user selected...". This is
+// the same regex as `EventRouter.stripLeadingContextTags` - AGENTS.md §2.1 forbids hopet-emit
+// from depending on main App symbols, so both copies must be changed together.
 private let leadingContextTagRegex: NSRegularExpression = {
     let pattern = "\\A\\s*<([A-Za-z][A-Za-z0-9_-]*)(?:\\s[^>]*)?>[\\s\\S]*?</\\1>\\s*"
     return try! NSRegularExpression(pattern: pattern)
@@ -170,14 +170,14 @@ for (k, v) in args.excludes {
     if stringify(value(at: k, in: hookJson)) == v { exit(0) }
 }
 
-// MARK: - Codex 防递归 / session_id 兜底
+// MARK: - Codex recursion guard / session_id fallback
 //
-// Codex 的 Stop hook 跟 Claude 一样有自递归保护标志：当本次 hook 是 stop_hook_active=true
-// 触发的，必须静默退出，否则会产生无限递归调用。
+// Codex's Stop hook has the same self-recursion guard flag as Claude: when this hook was triggered with stop_hook_active=true,
+// it must exit silently, otherwise it recurses infinitely.
 //
-// 同时 Codex 经常发空 session_id；真值需从 transcript_path 抽，文件名形如
-// `rollout-<isoDateUtc>-<uuid>.jsonl`。抓到 uuid 后写回 hookJson.session_id，
-// 让下方通用 sessionId 解析自然走最高优先级分支。
+// Codex also often sends an empty session_id; the real value has to be extracted from transcript_path, whose filename looks like
+// `rollout-<isoDateUtc>-<uuid>.jsonl`. Once the uuid is found, write it back to hookJson.session_id
+// so the generic sessionId resolution below naturally takes the highest-priority branch.
 if toolRaw == "codex" {
     if let active = value(at: "stop_hook_active", in: hookJson) as? Bool, active {
         exit(0)
@@ -194,19 +194,19 @@ if toolRaw == "codex" {
 
 let allowedKeys: [String] = [
     "tool_name",
-    "tool_input",                   // AskUserQuestion 时整块原 tool_input 留下，气泡侧需要 questions 列表
+    "tool_input",                   // For AskUserQuestion, keep the whole original tool_input; the bubble needs the questions list
     "tool_input.command",
     "tool_input.file_path",
     "tool_input.question",
-    // UserPromptSubmit hook 的 prompt：Hopet 用它生成会话标题。
-    // 不加进白名单的话气泡会一直回退到 cwd 当标题。
+    // The UserPromptSubmit hook's prompt: Hopet uses it to generate the session title.
+    // Without it in the allowlist, the bubble always falls back to cwd as the title.
     "prompt",
     "notification_type",
     "message",
     "session_id",
     "cwd",
-    // 子 agent 识别字段（Task 工具触发的子上下文）。
-    // Claude Code 不同版本暴露的字段名不一致，全部拉上来由 Hopet 侧做识别。
+    // Subagent detection fields (child contexts spawned by the Task tool).
+    // Field names differ across Claude Code versions; pass them all through and let Hopet do the detection.
     "parent_session_id",
     "agent_id",
     "agent_type",
@@ -219,8 +219,8 @@ let allowedKeys: [String] = [
 var safePayload: [String: Any] = [:]
 for path in allowedKeys {
     if var v = value(at: path, in: hookJson) {
-        // prompt 字段先剥前导上下文标签块，再走通用截断。全是标签时回退到原文，
-        // 保留至少能看到点东西的下限。
+        // Strip leading context tag blocks from the prompt field first, then apply the generic truncation. If it's all tags, fall back to the original,
+        // so there's at least something to see.
         if path == "prompt", let s = v as? String {
             let stripped = stripLeadingContextTags(s)
             v = stripped.isEmpty ? s : stripped
@@ -234,18 +234,18 @@ for path in allowedKeys {
 
 // MARK: - Stop hook: extract last assistant message
 //
-// Stop hook 触发时希望把 Claude 这一轮回复的开头送到 Hopet，让默认气泡第二行能展示。
-// 取数顺序：
-//   1. 若 stdin JSON 直接带 `assistant_message`（部分版本 Claude Code 已暴露），用它。
-//   2. 否则解析 `transcript_path` 指向的 JSONL，从尾向前找最后一条 `type:"assistant"`
-//      或 `message.role:"assistant"` 行，把所有 `content[].type=="text"` 的 text 拼接。
-// 取到后 trim → 去换行折叠 → 截断到 120 字符 → 写进 safePayload["assistant_message"]，
-// EventRouter 在 .stop 分支读出这一字段并落到 Session.lastAssistantMessage。
+// When the Stop hook fires, send the opening of Claude's reply for this turn to Hopet so the default bubble's second line can show it.
+// Lookup order:
+//   1. If the stdin JSON directly carries `assistant_message` (exposed by some Claude Code versions), use it.
+//   2. Otherwise parse the JSONL at `transcript_path`, scanning backwards for the last `type:"assistant"`
+//      or `message.role:"assistant"` line, and concatenate the text of all `content[].type=="text"` blocks.
+// Then trim → collapse newlines → truncate to 120 characters → write to safePayload["assistant_message"];
+// EventRouter reads this field in the .stop branch and stores it in Session.lastAssistantMessage.
 //
-// 解析失败一律静默：fire-and-forget hook，宁可气泡少显示一行也不能阻塞 Claude。
+// All parse failures are silent: this is a fire-and-forget hook; better to show one line less in the bubble than block Claude.
 
 func collectAssistantText(fromMessage msg: Any) -> String? {
-    // Claude transcript 行常见两种结构：
+    // Claude transcript lines commonly have two shapes:
     //   { "type": "assistant", "message": { "content": [...] } }
     //   { "type": "assistant", "content": [...] }
     let content: Any?
@@ -268,9 +268,9 @@ func collectAssistantText(fromMessage msg: Any) -> String? {
     return joined.isEmpty ? nil : joined
 }
 
-/// 只读 transcript 尾部最多这么多字节。Claude transcript 含 tool_use / tool_result 单 session
-/// 常见 1–10 MiB；fsevents 每次 write 重读全量在长会话上叠加 100ms+ × N 次。本轮 end_turn
-/// assistant text + 前一条 user prompt 几乎必在末尾 1 MiB 内，read 范围按这个上限。
+/// Read at most this many bytes from the end of the transcript. A single-session Claude transcript with tool_use / tool_result
+/// is commonly 1-10 MiB; re-reading the whole file on every fsevents write adds 100ms+ × N on long sessions. This turn's end_turn
+/// assistant text + the preceding user prompt are almost always within the last 1 MiB, so the read range is capped at that.
 private let transcriptTailBudget: Int = 1 * 1024 * 1024
 
 func lastAssistantText(fromTranscriptAt path: String) -> String? {
@@ -285,7 +285,7 @@ func lastAssistantText(fromTranscriptAt path: String) -> String? {
     guard let data = try? handle.read(upToCount: readLen),
           let raw = String(data: data, encoding: .utf8) else { return nil }
 
-    // 起点切到行中间时，首个 '\n' 之前是不完整 JSON 片段，丢弃。从文件 0 起读时保留首行。
+    // When the start lands mid-line, everything before the first '\n' is an incomplete JSON fragment; discard it. Keep the first line when reading from offset 0.
     let text: Substring
     if startOffset > 0, let firstNewline = raw.firstIndex(of: "\n") {
         text = raw[raw.index(after: firstNewline)...]
@@ -293,13 +293,13 @@ func lastAssistantText(fromTranscriptAt path: String) -> String? {
         text = Substring(raw)
     }
 
-    // JSONL：从尾向前扫。只接受位于"最后一条用户提问之后"的 end_turn assistant，
-    // 否则可能拿到上一轮残留的 end_turn（hopet-emit 启动时本轮 assistant 还没刷盘的常见场景）。
+    // JSONL: scan from the end backwards. Only accept an end_turn assistant that comes "after the last user prompt",
+    // otherwise we might pick up a leftover end_turn from the previous turn (common when hopet-emit starts before this turn's assistant is flushed to disk).
     //
-    // 扫描终止条件：
-    //   - 命中 stop_reason="end_turn" 的 assistant：返回该行 text。
-    //   - 命中 user 提问行（不是 tool_result）：返回 nil，让调用方轮询等本轮 end_turn 落地。
-    //   - 中间 stop_reason="tool_use" / tool_result / attachment / system 等：跳过。
+    // Scan termination:
+    //   - assistant with stop_reason="end_turn": return that line's text.
+    //   - user prompt line (not tool_result): return nil so the caller polls until this turn's end_turn lands.
+    //   - intermediate stop_reason="tool_use" / tool_result / attachment / system, etc.: skip.
     let lines = text.split(separator: "\n", omittingEmptySubsequences: true)
     for line in lines.reversed() {
         guard let lineData = line.data(using: .utf8),
@@ -309,8 +309,8 @@ func lastAssistantText(fromTranscriptAt path: String) -> String? {
         let messageDict = obj["message"] as? [String: Any]
         let role = messageDict?["role"] as? String
 
-        // user 行：可能是真用户提问，也可能是 tool_result 注入。tool_result 跳过；
-        // 真用户提问意味着本轮 end_turn 还没刷盘，立即放弃以触发重试。
+        // user line: either a real user prompt or an injected tool_result. Skip tool_result;
+        // a real user prompt means this turn's end_turn isn't flushed yet, so give up immediately to trigger a retry.
         if topType == "user" && role == "user" {
             let content = messageDict?["content"]
             if let arr = content as? [[String: Any]] {
@@ -322,7 +322,7 @@ func lastAssistantText(fromTranscriptAt path: String) -> String? {
 
         guard topType == "assistant" || role == "assistant" else { continue }
         let messageBlock: Any = messageDict ?? obj
-        // stop_reason 通常嵌在 message 里；少数 transcript 把它放在顶层。两处都查一下。
+        // stop_reason is usually nested in message; a few transcripts put it at the top level. Check both.
         let stopReason = (messageDict?["stop_reason"] as? String)
             ?? (obj["stop_reason"] as? String)
         guard stopReason == "end_turn" else { continue }
@@ -333,9 +333,9 @@ func lastAssistantText(fromTranscriptAt path: String) -> String? {
     return nil
 }
 
-/// Codex transcript 格式与 Claude 不同（详见下方解析器内的注释）。从尾向前扫，
-/// 找最后一条 `phase == "final_answer"` 的 assistant message，拼接所有
-/// `output_text` 块；命中 user 行（真用户提问）则提前返回 nil 让上游重试。
+/// The Codex transcript format differs from Claude's (see comments in the parser below). Scans backwards
+/// for the last assistant message with `phase == "final_answer"` and concatenates all
+/// `output_text` blocks; hitting a user line (real user prompt) returns nil early so the caller retries.
 func lastCodexAssistantText(fromTranscriptAt path: String) -> String? {
     guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
     defer { try? handle.close() }
@@ -355,7 +355,7 @@ func lastCodexAssistantText(fromTranscriptAt path: String) -> String? {
         text = Substring(raw)
     }
 
-    // Codex `rollout-*.jsonl` 行结构示例：
+    // Example Codex `rollout-*.jsonl` line shapes:
     //   { "timestamp": ..., "type": "response_item",
     //     "payload": { "type": "message", "role": "assistant",
     //                  "content": [{ "type": "output_text", "text": "..." }],
@@ -364,10 +364,10 @@ func lastCodexAssistantText(fromTranscriptAt path: String) -> String? {
     //   { "type": "response_item",
     //     "payload": { "type": "message", "role": "user", "content": [...] } }
     //
-    // 扫描终止条件：
-    //   - 命中 payload.role=="assistant" && payload.phase=="final_answer"：返回该行 text。
-    //   - 命中 payload.role=="user" 的 response_item：本轮 final_answer 还没刷盘，立即 nil 让上游重试。
-    //   - event_msg / 中间 message（含 reasoning / tool_call）：跳过。
+    // Scan termination:
+    //   - payload.role=="assistant" && payload.phase=="final_answer": return that line's text.
+    //   - response_item with payload.role=="user": this turn's final_answer isn't flushed yet; return nil immediately so the caller retries.
+    //   - event_msg / intermediate messages (including reasoning / tool_call): skip.
     let lines = text.split(separator: "\n", omittingEmptySubsequences: true)
     for line in lines.reversed() {
         guard let lineData = line.data(using: .utf8),
@@ -379,7 +379,7 @@ func lastCodexAssistantText(fromTranscriptAt path: String) -> String? {
         else { continue }
         let role = payload["role"] as? String
         if role == "user" {
-            // 真用户提问行（Codex 不会用 tool_result 占据 user 位）：本轮 final 未到。
+            // Real user prompt line (Codex never uses tool_result in the user slot): this turn's final hasn't arrived.
             return nil
         }
         guard role == "assistant" else { continue }
@@ -397,21 +397,21 @@ func lastCodexAssistantText(fromTranscriptAt path: String) -> String? {
     return nil
 }
 
-/// 等 transcript 写入本轮 end_turn / final_answer 行后再抽 assistant text。
+/// Waits until the transcript has this turn's end_turn / final_answer line, then extracts the assistant text.
 ///
-/// Stop hook 触发到文件 flush 之间存在毫秒级（甚至秒级）滞后，且滞后量随磁盘 IO、
-/// CLI 版本、系统负载漂移。固定时长 polling 不可靠，改用 fsevents 监听文件 write，
-/// 事件即重读，找到本轮终态立刻返回。
+/// There's a millisecond (even second) lag between the Stop hook firing and the file flush, and it drifts with disk IO,
+/// CLI version and system load. Fixed-interval polling is unreliable, so we watch file writes with fsevents,
+/// re-read on each event, and return as soon as this turn's final state is found.
 ///
-/// 流程：
-/// 1. 立即同步读一次（transcript 已 flush 完的常见路径走这里）。
-/// 2. 没读到则打开 fd + DispatchSource 监听 write/extend/delete/rename。
-/// 3. resume 后再 async 读一次（catch-up：覆盖 register 与文件写入之间错过事件的窗口）。
-/// 4. 等 semaphore，超时（默认 5s）兜底——异常路径下 lastAssistantMessage 宁可留空
-///    也不挂住 Stop hook。
+/// Flow:
+/// 1. Read once synchronously right away (the common path when the transcript is already flushed).
+/// 2. If nothing is found, open an fd + DispatchSource watching write/extend/delete/rename.
+/// 3. After resume, read once more asynchronously (catch-up: covers events missed between register and file write).
+/// 4. Wait on a semaphore with a timeout fallback (default 5s) - on abnormal paths lastAssistantMessage is better left empty
+///    than hanging the Stop hook.
 ///
-/// 同一 serial queue 跑 event handler 与 catch-up read，settled 标志只在 queue 内
-/// 修改，无需额外锁。`parser` 是 Claude / Codex 专属的同步解析器之一。
+/// The event handler and catch-up read run on the same serial queue, and the settled flag is only modified
+/// on that queue, so no extra lock is needed. `parser` is one of the Claude / Codex specific synchronous parsers.
 func waitForLastAssistantText(transcriptPath: String, timeout: TimeInterval, parser: @escaping (String) -> String?) -> String? {
     if let found = parser(transcriptPath) {
         return found
@@ -443,8 +443,8 @@ func waitForLastAssistantText(transcriptPath: String, timeout: TimeInterval, par
     source.setCancelHandler { close(fd) }
     source.resume()
 
-    // catch-up：register/resume 与文件写入之间若已 flush 完成，就不会再有 write
-    // 事件落到 handler，必须主动补一次读。同 queue 串行，与 event handler 不抢。
+    // catch-up: if the flush completed between register/resume and the file write, no more write
+    // events will reach the handler, so we must read once more proactively. Same serial queue, so it doesn't race the event handler.
     queue.async(execute: tryReadAndSignal)
 
     _ = sem.wait(timeout: .now() + timeout)
@@ -463,7 +463,7 @@ if eventRaw == "stop" {
         raw = waitForLastAssistantText(transcriptPath: tp, timeout: 5.0, parser: parser)
     }
     if var msg = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !msg.isEmpty {
-        // 多行折叠成单空格：UI 第二行只展示开头，让换行白白吃掉显示长度不划算。
+        // Collapse multiple lines into a single space: the UI's second line shows only the opening, so newlines wasting display length isn't worth it.
         msg = msg.split(whereSeparator: { $0.isNewline })
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
@@ -475,22 +475,22 @@ if eventRaw == "stop" {
     }
 }
 
-// session_id 解析顺序：override > stdin.session_id > random
+// session_id resolution order: override > stdin.session_id > random
 let sessionId: String = args.sessionIdOverride
     ?? (stringify(value(at: "session_id", in: hookJson)))
     ?? "anon-\(UUID().uuidString.prefix(8))"
 
 let cwd: String? = stringify(value(at: "cwd", in: hookJson))
 
-// 终端身份信息：让 Hopet 之后能反查到是哪个 Terminal/iTerm 标签页。
-// 取自 hook 进程继承的环境变量 + 沿 ppid 链查 tty。
+// Terminal identity: lets Hopet later find which Terminal/iTerm tab this is.
+// Taken from environment variables inherited by the hook process + looking up the tty along the ppid chain.
 let env = ProcessInfo.processInfo.environment
 let termProgram = env["TERM_PROGRAM"]
-// Apple Terminal 用 TERM_SESSION_ID，iTerm2 用 ITERM_SESSION_ID。
+// Apple Terminal uses TERM_SESSION_ID, iTerm2 uses ITERM_SESSION_ID.
 let termSessionEnvId = env["ITERM_SESSION_ID"] ?? env["TERM_SESSION_ID"]
 
-// tty: 先试 stderr/stdout/stdin（hook 通常 stdin 是 pipe，但 stderr 大概率连着 Terminal pty）。
-// 失败再走 ps 逐级 ppid 找。
+// tty: try stderr/stdout/stdin first (stdin of a hook is usually a pipe, but stderr is likely attached to the Terminal pty).
+// On failure, walk up the ppid chain with ps.
 func ttyOfFd(_ fd: Int32) -> String? {
     guard isatty(fd) != 0 else { return nil }
     guard let cstr = ttyname(fd) else { return nil }
@@ -532,19 +532,19 @@ let tty = ttyOfFd(STDERR_FILENO)
        ?? ttyOfFd(STDIN_FILENO)
        ?? ttyViaPsChain()
 
-// permission_ask 走双向请求-响应路径，需要 requestId。
+// permission_ask uses the bidirectional request-response path and needs a requestId.
 let needsResponse = (eventRaw == "permission_ask")
 let requestId: String? = needsResponse ? UUID().uuidString : nil
 
-// 子 agent 识别：任一识别字段有值就标记为 subagent，让 Hopet 侧丢弃。
-// 注：transcript_path 主线 agent 也会有，不能单独作判据。
+// Subagent detection: mark as subagent if any detection field has a value, so Hopet drops it.
+// Note: main agents also have transcript_path, so it can't be the sole criterion.
 let subagentSignals = ["parent_session_id", "agent_id", "subagent_id", "subagent_type", "agent_type"]
 let isSubagent = subagentSignals.contains { key in
     if let v = stringify(value(at: key, in: hookJson)), !v.isEmpty { return true }
     return false
 }
 
-// 顶层 envelope
+// Top-level envelope
 var envelope: [String: Any] = [
     "schema": 1,
     "sessionId": sessionId,
@@ -564,7 +564,7 @@ guard let envelopeData = try? JSONSerialization.data(withJSONObject: envelope, o
     exit(0)
 }
 
-// 调试落盘：每次 emit 的 envelope 追加到 ~/.hopet/logs/emit-debug.log，便于在 hook 不可见 stderr 的环境下排查。
+// Debug log: append each emitted envelope to ~/.hopet/logs/emit-debug.log, for troubleshooting where hook stderr isn't visible.
 do {
     let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
     let logDir = home + "/.hopet/logs"
@@ -629,7 +629,7 @@ let connectResult = withUnsafePointer(to: &addr) { ptr -> Int32 in
 }
 guard connectResult == 0 else { exit(0) }
 
-// 长度前缀帧（UInt32 BE）+ JSON
+// Length-prefixed frame (UInt32 BE) + JSON
 var lengthBE = UInt32(envelopeData.count).bigEndian
 let header = Data(bytes: &lengthBE, count: MemoryLayout<UInt32>.size)
 var frame = Data()
@@ -645,13 +645,13 @@ frame.withUnsafeBytes { raw in
     }
 }
 
-// 非 permission_ask：fire-and-forget，立刻退出。
+// Not permission_ask: fire-and-forget, exit immediately.
 guard needsResponse else { exit(0) }
 
-// permission_ask 路径：阻塞等 Hopet 的决策，没有本地超时 ——
-// 用户可能去做别的事很久才回来点气泡，超时只会徒增"假活按钮"的体验。
-// Hopet 进程退出时 socket 关闭，下面的 read 会读到 EOF / 错误后由 emitDecision(nil)
-// 兜底输出 `{}` 让 Claude 走自身 UI。
+// permission_ask path: block waiting for Hopet's decision, no local timeout -
+// the user may be away for a long time before clicking the bubble; a timeout would only add "fake-alive buttons".
+// When the Hopet process exits the socket closes, the read below hits EOF / an error, and emitDecision(nil)
+// falls back to outputting `{}` so Claude uses its own UI.
 
 func recvAll(_ fd: Int32, count: Int) -> Data? {
     var buf = [UInt8](repeating: 0, count: count)
@@ -666,12 +666,12 @@ func recvAll(_ fd: Int32, count: Int) -> Data? {
     return Data(buf)
 }
 
-/// 输出 Claude PermissionRequest 期望的 hookSpecificOutput JSON 到 stdout。
+/// Writes the hookSpecificOutput JSON expected by Claude's PermissionRequest to stdout.
 ///
-/// - 普通权限：decision = "allow" | "deny"，可附 reason（仅 deny 走 message）。
-/// - AskUserQuestion 应答：decision = "allow" 且带 updatedInput，hookSpecificOutput.decision
-///   形如 `{ behavior: "allow", updatedInput: { ...原 tool_input, answers: { 问题: 答案 } } }`。
-/// - 其它情况（ask / 超时 / 解析失败）：输出 {} 让 Claude 自走默认 UI。
+/// - Regular permission: decision = "allow" | "deny", optionally with a reason (only deny uses message).
+/// - AskUserQuestion answer: decision = "allow" with updatedInput; hookSpecificOutput.decision
+///   looks like `{ behavior: "allow", updatedInput: { ...original tool_input, answers: { question: answer } } }`.
+/// - Other cases (ask / timeout / parse failure): output {} so Claude uses its default UI.
 func emitDecision(_ decision: String?, reason: String? = nil, updatedInput: Any? = nil) -> Never {
     guard let decision, decision == "allow" || decision == "deny" else {
         FileHandle.standardOutput.write(Data("{}".utf8))

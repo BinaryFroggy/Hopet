@@ -1,7 +1,7 @@
 import Foundation
 import CoreGraphics
 
-/// 全局唯一的宠物渲染实例。状态由所有活跃 session 聚合得出，不再按 AI 工具分组。
+/// The single global pet render instance. Its state is aggregated from all active sessions, no longer grouped by AI tool.
 public struct PetInstance: Identifiable, Sendable, Equatable {
     public let id: UUID
     public var themeId: String

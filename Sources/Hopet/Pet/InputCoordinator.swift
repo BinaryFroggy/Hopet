@@ -1,10 +1,10 @@
 import Foundation
 
-/// 转发气泡 UI 上的两类同步决策给 PermissionPrompter，让它通过挂起的 socket
-/// 回写到 hopet-emit、再到 Claude。
+/// Forwards the two kinds of synchronous decisions from the bubble UI to PermissionPrompter, which writes them back through the suspended socket
+/// to hopet-emit and then to Claude.
 ///
-/// v0.1 不再做任何"点宠物本体启动新会话"或"在气泡里输入消息注入到 session"的功能
-/// （详见 architecture.md §12.5），所以这里也没有相应方法。
+/// v0.1 no longer offers "click the pet to start a new session" or "type a message in the bubble to inject into the session"
+/// (see architecture.md §12.5), so there are no corresponding methods here.
 @MainActor
 public final class InputCoordinator {
     private unowned let registry: SessionRegistry
@@ -15,8 +15,8 @@ public final class InputCoordinator {
         self.permissionPrompter = permissionPrompter
     }
 
-    /// 用户在气泡 UI 上点 Allow / Deny / Ask 时调用。
-    /// `reason` 仅在 deny 时使用，承载 plan-approval 卡片的"继续规划"或自定义反馈文案。
+    /// Called when the user clicks Allow / Deny / Ask in the bubble UI.
+    /// `reason` is only used for deny, carrying the plan-approval card's "Keep planning" or custom feedback text.
     public func resolvePermission(sessionId: String, requestId: String, decision: String, reason: String? = nil) {
         permissionPrompter.resolve(
             sessionId: sessionId,
@@ -26,8 +26,8 @@ public final class InputCoordinator {
         )
     }
 
-    /// 用户在 AskUserQuestion 气泡里提交答案时调用。
-    /// answers: 问题文案 → 用户作答字符串。cancel = true 表示让 Claude 走自身 UI。
+    /// Called when the user submits answers in the AskUserQuestion bubble.
+    /// answers: question text -> user's answer string. cancel = true lets Claude use its own UI.
     public func resolveAskUser(sessionId: String, requestId: String, answers: [String: String], cancel: Bool = false) {
         permissionPrompter.resolveAskUser(
             sessionId: sessionId,
@@ -37,11 +37,11 @@ public final class InputCoordinator {
         )
     }
 
-    /// 用户在气泡上手动点关闭：从 registry 移除该会话。
-    /// 不清 transcriptToPrimary 映射——这是"软"消失：如果会话仍活着，下一次
-    /// userPrompt / preToolUse / permission_ask 会通过 EventRouter 的冷启路径
-    /// 重建 session，气泡随即回来；真僵尸会话则永远不再有事件，气泡保持清除。
-    /// cancelPending 兜底处理罕见的"defaultCard 仍残留 pendingQuestion"场景。
+    /// The user manually closes a bubble: removes that session from the registry.
+    /// The transcriptToPrimary mapping is not cleared; this is a "soft" dismissal: if the session is still alive, the next
+    /// userPrompt / preToolUse / permission_ask goes through EventRouter's cold-start path
+    /// to rebuild the session and the bubble comes back; a truly dead session never gets events again, so the bubble stays cleared.
+    /// cancelPending covers the rare case where "defaultCard still holds a pendingQuestion".
     public func dismissSession(_ sessionId: String) {
         permissionPrompter.cancelPending(sessionId: sessionId)
         registry.remove(sessionId)

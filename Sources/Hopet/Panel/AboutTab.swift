@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 关于。像素卡片居中展示版本与项目说明，全 monospaced。
+/// About. A centered pixel card showing the version and project description, all monospaced.
 /// See preferences.md §11.6.
 struct AboutTab: View {
     var body: some View {

@@ -2,8 +2,8 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// 灵动岛承载窗口：从屏顶下沿延伸的透明无边框面板。窗口本身负责"不超过菜单栏"的层级与
-/// "可在 collapsed / expanded 两态间动画切换 frame"的能力。背景由 SwiftUI 端绘制。
+/// Window hosting the Dynamic Island: a transparent borderless panel extending down from the top of the screen. The window itself provides the
+/// "stay at or above the menu bar" level and the ability to animate its frame between collapsed / expanded. The background is drawn in SwiftUI.
 public final class NotchWindow: NSPanel {
     public init(rect: NSRect, contentView: NSView) {
         super.init(
@@ -15,8 +15,8 @@ public final class NotchWindow: NSPanel {
         self.isOpaque = false
         self.backgroundColor = .clear
         self.hasShadow = false
-        // 刘海下沿有一段位于系统菜单栏区域内；低于菜单栏会被其遮住，视觉上留下缝隙。
-        // 窗口宽度按物理刘海 gap 收窄，所以提到 statusBar + 1 只覆盖刘海中心区域。
+        // Part of the notch's lower edge lies within the system menu bar area; below the menu bar level it gets covered, leaving a visible gap.
+        // The window width is narrowed to the physical notch gap, so raising it to statusBar + 1 only covers the notch's center area.
         self.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         self.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         contentView.autoresizingMask = [.width, .height]
@@ -33,9 +33,9 @@ public final class NotchWindowController {
     private var window: NotchWindow?
     private let registry: SessionRegistry
     private let inputCoordinator: InputCoordinator
-    /// 注入"灵动岛已被用户关闭"的副作用——由 SceneRouter 把 `notch.enabled = false`
-    /// 写入 UserDefaults 完成；controller 自身不直接碰 UserDefaults，避免与 SceneRouter
-    /// 的订阅链形成回环。
+    /// Injects the "user closed the Dynamic Island" side effect: SceneRouter writes `notch.enabled = false`
+    /// to UserDefaults; the controller never touches UserDefaults itself, avoiding a loop with SceneRouter's
+    /// subscription chain.
     private let onUserRequestedClose: () -> Void
     private var currentLayout: NotchDetector.Layout?
 
@@ -53,8 +53,8 @@ public final class NotchWindowController {
         guard window == nil else { return }
         guard let layout = NotchDetector.detect() else { return }
 
-        // 无刘海机型：默认不显示降级顶条，避免遮挡菜单栏。
-        // 用户在偏好的 Notch 设置里把 notch.fallbackBarEnabled 打开后才显示。
+        // Machines without a notch: the fallback top bar is hidden by default to avoid covering the menu bar.
+        // It only shows after the user turns on notch.fallbackBarEnabled in the Notch preferences.
         if !layout.hasNotch {
             let fallback = UserDefaults.standard.object(forKey: "notch.fallbackBarEnabled") as? Bool ?? false
             guard fallback else {
@@ -65,7 +65,7 @@ public final class NotchWindowController {
 
         currentLayout = layout
 
-        // 初始为 collapsed 顶条尺寸，确保启动瞬间保持和物理刘海融为一体。
+        // Start at the collapsed top bar size so it blends with the physical notch right at launch.
         let initialRect = topBarFrame(in: layout)
 
         let view = NSHostingView(rootView: NotchView(
@@ -95,8 +95,8 @@ public final class NotchWindowController {
         win.orderFrontRegardless()
         HopetLog.info("notch bar shown (hasNotch=\(layout.hasNotch))")
 
-        // 启动时先按当前 registry 派生一次 presentation——例如启动瞬间已经有
-        // pending 决策的极端情形，避免必须等下一次 mutation 才扩大。
+        // Derive a presentation from the current registry once at launch, e.g. for the edge case where
+        // a pending decision already exists at launch, so we don't have to wait for the next mutation to expand.
         if currentExpandReason(registry: registry) != nil {
             applyPresentation(.expanded(height: layout.topBarRect.height))
         }
@@ -108,9 +108,9 @@ public final class NotchWindowController {
         currentLayout = nil
     }
 
-    /// 切换窗口 frame 到 collapsed / expanded 对应大小。
-    /// SwiftUI 的内容已经在 frame 改变之前完成重排——窗口动画把 contentView 揭开，
-    /// NSHostingView 用 autoresizingMask 跟随，视觉上是"从上往下、从中间向两侧展开"。
+    /// Switches the window frame to the collapsed / expanded size.
+    /// SwiftUI content has already been laid out before the frame changes; the window animation reveals the contentView,
+    /// and NSHostingView follows via autoresizingMask, visually "expanding downward and outward from the center".
     private func applyPresentation(_ presentation: NotchPresentation) {
         guard let win = window, let layout = currentLayout else { return }
         win.hasShadow = presentation != .collapsed
@@ -129,7 +129,7 @@ public final class NotchWindowController {
         }
     }
 
-    /// collapsed 态窗口 frame：有刘海时贴屏幕顶端；无刘海降级时贴菜单栏下沿。
+    /// Collapsed window frame: flush with the screen top with a notch; below the menu bar in fallback mode without one.
     private func topBarFrame(in layout: NotchDetector.Layout) -> NSRect {
         var rect = layout.topBarRect
         if !layout.hasNotch {
@@ -138,7 +138,7 @@ public final class NotchWindowController {
         return rect
     }
 
-    /// expanded 态窗口 frame：横向居中，顶部锚点不动，按内容高度向下展开。
+    /// Expanded window frame: horizontally centered, top anchor fixed, expanding downward by content height.
     private func expandedFrame(height: CGFloat, in layout: NotchDetector.Layout) -> NSRect {
         var rect = layout.expandedRect
         rect.size.height = min(max(height, layout.topBarRect.height), layout.expandedRect.height)

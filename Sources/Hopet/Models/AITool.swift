@@ -1,14 +1,14 @@
 import Foundation
 
-/// 接入的 AI 工具枚举。仅作为 Session 来源标签与 hook 路由白名单——
-/// 宠物全局唯一，所有工具的 session 共用同一只 PetInstance。
+/// Enum of integrated AI tools. Used only as the Session source label and the hook routing allowlist -
+/// the pet is global; sessions from all tools share the same PetInstance.
 public enum AITool: String, Codable, CaseIterable, Hashable, Sendable {
     case claudeCode = "claude-code"
     case codex      = "codex"
     case custom
 
-    /// Hopet 当前识别的 AI 工具集合。驱动 hook 安装、listener toggle、事件路由白名单等。
-    /// `.custom` 暂未支持，第三方接入 API 等 v0.3。
+    /// AI tools Hopet currently recognizes. Drives hook installation, listener toggles, the event routing allowlist, etc.
+    /// `.custom` is not yet supported; a third-party integration API is planned for v0.3.
     public static let recognized: [AITool] = [.claudeCode, .codex]
 
     public var displayName: String {
@@ -19,7 +19,7 @@ public enum AITool: String, Codable, CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// 启动该 AI CLI 的可执行文件名（在 PATH 上查找）。Custom 暂未支持。
+    /// Executable name used to launch this AI CLI (looked up on PATH). Custom is not yet supported.
     public var cliBinary: String? {
         switch self {
         case .claudeCode: return "claude"

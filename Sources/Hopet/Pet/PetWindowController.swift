@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// 管理全局唯一宠物窗口的可见性与拖拽。
+/// Manages visibility and dragging of the single global pet window.
 @MainActor
 public final class PetWindowController {
     private let registry: SessionRegistry
@@ -40,7 +40,7 @@ public final class PetWindowController {
     public func locate() {
         let win = ensureWindow()
         win.makeKeyAndOrderFront(nil)
-        // 简单的"闪烁定位"：alpha 抖动一次。
+        // Simple "blink to locate": jiggle alpha once.
         win.alphaValue = 0.3
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.4
@@ -87,10 +87,10 @@ public final class PetWindowController {
         return win
     }
 
-    /// 把 PetStageView 算出的内容高度同步到 NSPanel。海豹钉在窗口底部，故保持
-    /// origin.y 不变、只改 height——窗口顶部随气泡伸缩，海豹屏幕位置恒定。
-    /// setFrame 会经 PetWindow.constrainFrameRect 重新 clamp，气泡撑高顶到 menu bar
-    /// 时窗口被整体下压。
+    /// Syncs the content height computed by PetStageView to the NSPanel. The seal is pinned to the window bottom, so
+    /// origin.y stays fixed and only height changes: the window top grows and shrinks with bubbles while the seal's screen position stays constant.
+    /// setFrame re-clamps via PetWindow.constrainFrameRect; when bubbles push the top up to the menu bar,
+    /// the whole window is pushed down.
     private func applyStageHeight(_ height: CGFloat) {
         guard let win = window else { return }
         let current = win.frame

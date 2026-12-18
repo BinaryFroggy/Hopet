@@ -1,8 +1,8 @@
 import Foundation
 import Combine
 
-/// 把多 session → 单宠物的优先级聚合（全局唯一宠物，跨所有 AI 工具）。
-/// 权威算法见 hooks-and-priority.md §3.2。
+/// Priority aggregation of many sessions → one pet (a single global pet across all AI tools).
+/// The authoritative algorithm is in hooks-and-priority.md §3.2.
 @MainActor
 public final class PetAggregator {
     private unowned let registry: SessionRegistry
