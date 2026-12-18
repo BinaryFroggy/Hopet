@@ -19,18 +19,18 @@ xcuserdata/
 *.xcuserdatad/
 *.moved-aside
 
-# SwiftPM resolved deps：当前项目无外部依赖。
-# 若未来引入依赖应当提交此文件以锁定版本，到时再删除下一行。
+# SwiftPM resolved deps: the project currently has no external dependencies.
+# If dependencies are added later, this file should be committed to pin versions; remove the next line then.
 Package.resolved
 
-# 构建产物 / 分发包
+# Build artifacts / distribution packages
 *.app
 *.dmg
 *.zip
 *.ipa
 dist/
 
-# 编辑器
+# Editors
 .idea/
 .vscode/
 *.swp
@@ -38,16 +38,16 @@ dist/
 *~
 .netrwhist
 
-# Hopet 运行时文件（开发期可能被 swift run 写到本仓库 cwd 下）。
+# Hopet runtime files (swift run may write these into the repo cwd during development).
 .hopet/
 hopet.log
 emit-debug.log
 
-# 日志
+# Logs
 *.log
 
-# Obsidian vault 元数据（本仓库被作为 Obsidian vault 打开时生成）
+# Obsidian vault metadata (generated when this repo is opened as an Obsidian vault)
 .obsidian/
 
-# 本地草稿与实验产物
+# Local drafts and experiment output
 tmp/

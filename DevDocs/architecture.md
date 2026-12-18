@@ -1,100 +1,100 @@
-# Hopet 技术架构设计文档 v0.1
+# Hopet Technical Architecture Design Document v0.1
 
-> 版本：0.1 (初版)
-> 最后更新：2026-04-24
-> 状态：Draft — 待评审后开始 v0.1 实现
+> Version: 0.1 (initial)
+> Last updated: 2026-04-24
+> Status: Draft — v0.1 implementation begins after review
 
 ---
 
-## 1. 概述
+## 1. Overview
 
-### 1.1 项目定位
+### 1.1 Project Positioning
 
-**Hopet** 是一款 macOS 原生桌面宠物软件，专为与 AI 命令行助手（Claude Code、Codex CLI 等）协作的开发者设计。它将 AI 会话的生命周期——从空闲、回复、工具调用，到需要用户确认或回答问题——转译成桌面上一只活着的小宠物的动作与表情，让用户在抬头的瞬间就能感知「AI 现在在做什么、是否需要我」。
+**Hopet** is a native macOS desktop pet app designed for developers who work alongside AI command-line assistants (Claude Code, Codex CLI, etc.). It translates the lifecycle of an AI session — from idle, responding and tool calls to needing the user to confirm something or answer a question — into the movements and expressions of a living little pet on the desktop, so that a single glance tells the user "what is the AI doing right now, and does it need me?"
 
-### 1.2 核心能力
+### 1.2 Core Capabilities
 
-下表中 v0.1 即"MVP 必须交付"，v0.2+ 表示已设计、留接口、但本期不交付。
+In the table below, v0.1 means "must ship in the MVP"; v0.2+ means designed, with interfaces reserved, but not shipped in this release.
 
-| 能力 | v0.1 | v0.2+ |
+| Capability | v0.1 | v0.2+ |
 | --- | --- | --- |
-| 状态感知动画（idle / responding / thinking / tool-use / permission-prompt / ask-user / completed；error-interrupted 枚举值保留但事件源已停用，见 §7.1 注） | ✅ Claude Code 全链路 + Codex 大部分（除 ask-user / error-interrupted） | — |
-| Claude Code hooks 接入 | ✅ | ✅ |
-| Codex CLI hooks 接入 | ✅ 6 hook（SessionStart / UserPromptSubmit / Pre&PostToolUse / PermissionRequest / Stop），通过 `~/.codex/hooks.json` | ✅ |
-| 刘海屏 Dynamic Notch + 无刘海机型降级顶条 | ✅ | ✅ |
-| 桌面宠物（**全局一只**：聚合所有 AI 工具、所有 session） | ✅ | ✅ |
-| 会话气泡（**竖栈贴宠物头顶 + ScrollView 滚动**，每个气泡 = 1 个活跃 session） | ✅ 默认显示 cwd / 标题 / 最近回复 / 状态徽章 / 状态时长 | ✅ |
-| 状态聚合（多会话 → 单宠物按优先级聚合，详见 [hooks-and-priority.md §2](./hooks-and-priority.md#2-petstate-优先级)） | ✅ | ✅ |
-| 点击宠物本体 → 弹出"目录选择 + 输入"对话框 → 新开终端启动 CLI | ⛔ 已明确不做（详见 §12.5） | 视用户需求决定 |
-| Permission 气泡 Allow / Deny / Ask 决策 | ✅ hook socket 同步回包，跨所有宿主 | ✅ |
-| AskUserQuestion 气泡结构化答题 | ✅ 走 PermissionRequest hook + `updatedInput.answers` | ✅ |
-| ExitPlanMode 气泡 plan-approval（plan markdown + 继续规划反馈） | ✅ | ✅ |
-| 内置默认 Hopi 主题 | ✅ 8 状态 × 21 或 28 帧 | ✅ |
-| 用户自定义主题导入（8 个 GIF 或 Codex pet 图集 + manifest，文件夹 / `.zip` 自动扫描） | ✅ | ✅ |
-| `.hopettheme` zip 分发 + zip slip 防护 | ⛔ | ⛔ v0.3+ |
-| 偏好面板（Overview / Themes / Appearance / Bindings / Hooks / Behavior / Notifs / About） | ✅ 8 Tab 全部实现 | ✅ |
-| Hook 安装向导 + Doctor | ✅ | ✅ |
-| Listener 软静音 toggle（不动 hook 文件，运行时丢事件） | ✅ | ✅ |
-| 通知中心横幅 | ⚠️ Tab 仅有 Toggle 占位，未注册 UserNotifications | ✅ |
-| `hopet` CLI 伴侣 | — | ✅ |
-| Sparkle 自动更新 | — | ✅ |
+| State-aware animation (idle / responding / thinking / tool-use / permission-prompt / ask-user / completed; the error-interrupted enum value is kept but its event source is disabled, see the note in §7.1) | ✅ Full Claude Code pipeline + most of Codex (except ask-user / error-interrupted) | — |
+| Claude Code hooks integration | ✅ | ✅ |
+| Codex CLI hooks integration | ✅ 6 hooks (SessionStart / UserPromptSubmit / Pre&PostToolUse / PermissionRequest / Stop), via `~/.codex/hooks.json` | ✅ |
+| Dynamic Notch on notched displays + fallback top bar on models without a notch | ✅ | ✅ |
+| Desktop pet (**one global pet**: aggregates all AI tools and all sessions) | ✅ | ✅ |
+| Session bubbles (**vertical stack pinned above the pet's head + ScrollView**, each bubble = 1 active session) | ✅ Shows cwd / title / latest reply / state badge / state duration by default | ✅ |
+| State aggregation (multiple sessions → single pet, aggregated by priority; see [hooks-and-priority.md §2](./hooks-and-priority.md#2-petstate-priority)) | ✅ | ✅ |
+| Click the pet itself → "choose directory + input" dialog → open a new terminal and launch the CLI | ⛔ Explicitly not doing this (see §12.5) | Depends on user demand |
+| Permission bubble Allow / Deny / Ask decisions | ✅ Synchronous reply over the hook socket, works across all hosts | ✅ |
+| AskUserQuestion bubble with structured answers | ✅ Via the PermissionRequest hook + `updatedInput.answers` | ✅ |
+| ExitPlanMode bubble plan-approval (plan markdown + keep-planning feedback) | ✅ | ✅ |
+| Built-in default Hopi theme | ✅ 8 states × 21 or 28 frames | ✅ |
+| User custom theme import (8 GIFs or a Codex pet sprite sheet + manifest, automatic scan of folder / `.zip`) | ✅ | ✅ |
+| `.hopettheme` zip distribution + zip slip protection | ⛔ | ⛔ v0.3+ |
+| Preferences panel (Overview / Themes / Appearance / Bindings / Hooks / Behavior / Notifs / About) | ✅ All 8 tabs implemented | ✅ |
+| Hook install wizard + Doctor | ✅ | ✅ |
+| Listener soft-mute toggle (leaves hook files untouched, drops events at runtime) | ✅ | ✅ |
+| Notification Center banners | ⚠️ The tab only has a placeholder toggle; UserNotifications is not registered | ✅ |
+| `hopet` CLI companion | — | ✅ |
+| Sparkle auto-update | — | ✅ |
 
-### 1.3 非目标（v0.1）
+### 1.3 Non-goals (v0.1)
 
-- 不做云同步、账号系统、主题商店。
-- 不做 Windows / Linux 跨端。
-- 不内置语音、TTS、LLM 推理。
-- 不替代 AI 工具的终端 UI，仅做"表情层"。
+- No cloud sync, account system, or theme store.
+- No Windows / Linux ports.
+- No built-in voice, TTS, or LLM inference.
+- Does not replace the AI tools' terminal UI; it is only an "expression layer".
 
-### 1.4 读者对象
+### 1.4 Audience
 
-- Hopet 项目的开发者与贡献者。
-- 需要了解 hooks 协议以便接入新 AI 工具的集成者。
-- 需要了解主题规范以便制作自定义主题的设计师。
+- Developers and contributors of the Hopet project.
+- Integrators who need to understand the hooks protocol to connect new AI tools.
+- Designers who need to understand the theme specification to create custom themes.
 
 ---
 
-## 2. 术语表
+## 2. Glossary
 
-| 术语 | 含义 |
+| Term | Meaning |
 | --- | --- |
-| **Hopet.app** | 用户可见的主 App，提供宠物渲染、管理面板、刘海条 UI。 |
-| **HopetCore** | 内置在 App 主进程内的守护子系统，负责 IPC、会话状态机、事件分发。 |
-| **Session** | 一个活跃的 AI CLI 会话（Claude Code / Codex 的一个运行实例），由 `sessionId` 唯一标识。 |
-| **PetInstance** | 全局唯一的宠物渲染实例。状态由所有 AI 工具下的所有活跃 session 聚合得出。 |
-| **SessionBubble** | 围绕宠物环绕的会话气泡，1:1 绑定一个 Session，承载 cwd / 标题 / 状态时长等元信息。 |
-| **ThemePackage** | 一个主题包，包含动画资源与 manifest.json。 |
-| **Hook 脚本** | AI 工具在状态转换点调用的 shell 脚本，把事件推送到 HopetCore。 |
-| **IPC Socket** | HopetCore 暴露的 Unix Domain Socket，hooks 通过它投递事件。 |
-| **StateEvent** | 一次状态转换事件，JSON 格式，包含 sessionId、新状态、payload 等。 |
-| **Notch Bar** | 刘海条 UI，刘海区域吸附、展开的信息带。 |
+| **Hopet.app** | The user-facing main app, providing pet rendering, the management panel, and the notch bar UI. |
+| **HopetCore** | The daemon subsystem built into the app's main process, responsible for IPC, the session state machine, and event dispatch. |
+| **Session** | An active AI CLI session (one running instance of Claude Code / Codex), uniquely identified by `sessionId`. |
+| **PetInstance** | The single global pet rendering instance. Its state is aggregated from all active sessions across all AI tools. |
+| **SessionBubble** | A session bubble placed around the pet, bound 1:1 to a Session, carrying metadata such as cwd / title / state duration. |
+| **ThemePackage** | A theme package, containing animation resources and manifest.json. |
+| **Hook script** | A shell script the AI tool invokes at state transition points to push events to HopetCore. |
+| **IPC Socket** | The Unix Domain Socket exposed by HopetCore, through which hooks deliver events. |
+| **StateEvent** | A single state transition event in JSON format, containing sessionId, the new state, payload, etc. |
+| **Notch Bar** | The notch bar UI: an information strip that docks to the notch area and expands. |
 
 ---
 
-## 3. 系统全景
+## 3. System Overview
 
-### 3.1 四层架构
+### 3.1 Four-layer Architecture
 
 ```mermaid
 flowchart TD
-    subgraph L1["① 接入层 Ingress"]
+    subgraph L1["① Ingress layer"]
         CC["Claude Code hooks"]
         CX["Codex CLI hooks"]
-        MCP["未来：自定义 MCP"]
+        MCP["Future: custom MCP"]
     end
-    subgraph L2["② 守护层 HopetCore"]
+    subgraph L2["② Daemon layer HopetCore"]
         SS["SocketServer"] --> ER["EventRouter"]
         ER --> SR["SessionRegistry"]
         SR --> SM["StateMachine"]
         SM --> PS["PersistentStore"]
     end
-    subgraph L3["③ 呈现层 Presentation"]
+    subgraph L3["③ Presentation layer"]
         NB["NotchBar"]
         PT["PetStage (SpriteKit)"]
         BI["BubbleInput"]
         PN["Panel"]
     end
-    subgraph L4["④ 主题层 Theme"]
+    subgraph L4["④ Theme layer"]
         TL["ThemeLoader"] --> TC["ThemeCache"]
         TC --> SA["SpriteAtlas"]
         SA --> AC["AnimationCatalog"]
@@ -106,67 +106,67 @@ flowchart TD
     L3 --> L4
 ```
 
-### 3.2 数据流（一次典型事件）
+### 3.2 Data Flow (a typical event)
 
-1. 用户在终端里向 Claude Code 发送消息。
-2. Claude Code 触发 `UserPromptSubmit` hook → 调用 `~/.hopet/bin/hopet-emit --tool claude-code --event user_prompt`（详见 §8.4）。
-3. `hopet-emit` 解析 stdin payload，把规范化的 JSON 事件写入 `$HOME/.hopet/run/hopetd.sock`。
-4. **HopetCore.SocketServer** 解包 → **EventRouter** 根据 `sessionId` 定位 Session → **StateMachine** 状态变为 `responding`。
-5. 状态变更通过 Combine `Publisher` 推送给订阅者。
-6. **PetStage** 切换到 responding 动画；**NotchBar** 更新文案为「Claude 正在思考...」。
-7. 当 Claude 回复完成触发 `Stop` hook，重复上述链路，状态回到 `completed` → 2 秒后回到 `idle`。
+1. The user sends a message to Claude Code in the terminal.
+2. Claude Code fires the `UserPromptSubmit` hook → invokes `~/.hopet/bin/hopet-emit --tool claude-code --event user_prompt` (see §8.4).
+3. `hopet-emit` parses the stdin payload and writes a normalized JSON event to `$HOME/.hopet/run/hopetd.sock`.
+4. **HopetCore.SocketServer** unpacks it → **EventRouter** locates the Session by `sessionId` → **StateMachine** moves the state to `responding`.
+5. The state change is pushed to subscribers through a Combine `Publisher`.
+6. **PetStage** switches to the responding animation; **NotchBar** updates its text to "Claude is thinking...".
+7. When Claude finishes replying and fires the `Stop` hook, the same pipeline repeats and the state goes to `completed` → after 2 seconds it returns to `idle`.
 
-### 3.3 进程模型
+### 3.3 Process Model
 
-- **单进程**：Hopet.app 是一个 macOS App Bundle，所有子系统运行在同一进程内。
-- **无后台 launchd**：v0.1 不注册 LaunchAgent，用户关闭 App 即停止服务；App 随系统启动通过标准 "登录项" 实现。
-- **子进程**：v0.1 无；hopet-emit 是 hook 触发的独立短命进程，不归 Hopet 管。
+- **Single process**: Hopet.app is a macOS app bundle; all subsystems run in the same process.
+- **No background launchd**: v0.1 does not register a LaunchAgent; the service stops when the user quits the app. Launching at system startup is done through the standard "Login Items".
+- **Child processes**: none in v0.1; hopet-emit is an independent, short-lived process spawned by hooks and is not managed by Hopet.
 
 ---
 
-## 4. 技术选型
+## 4. Technology Choices
 
-### 4.1 语言与框架
+### 4.1 Languages and Frameworks
 
-| 层 | 技术 | 理由 |
+| Layer | Technology | Rationale |
 | --- | --- | --- |
-| App 入口 / 偏好面板 / 宠物气泡 | **SwiftUI** (macOS 14+) | 声明式、组合式 UI；像素风外观由 `Theme/PixelChrome.swift` / `Theme/PixelControls.swift` 自绘部件统一承载。 |
-| 宠物逐帧渲染 | **SwiftUI `Image` 帧序列 + `TimelineView`** | 内置 Hopi 主题由 `scripts/build-pet-animation.py` 切出 7×N 的 PNG 帧；GIF 用户主题经 `ImageIO` 解码并保留可变帧延迟；Codex pet 直接经 `ImageIO` 解码 v1 1536×1872 或 v2 1536×2288 的 PNG / WebP 图集，只裁切从左至右连续的可见标准帧，避免播放透明尾格。**不依赖 SpriteKit / SKView**——帧序列 + 像素风渲染对它的能力包用不上，反而带来 SKScene 生命周期与 NSPanel 透明窗口的 hit-test 复杂度。 |
-| 刘海条 / 宠物窗口 | **AppKit** (`NSPanel`, `NSWindow`) + SwiftUI 嵌入 | 需要 `.nonactivatingPanel`、自定义 levels、跨 Space 行为，SwiftUI 场景不够。 |
-| IPC | **Network.framework** `NWListener` (Unix path) | 苹果推荐、无第三方依赖、内建 TLS（本场景不需要但可选）。 |
-| 并发 | **Swift Concurrency** + **Combine** 做状态广播 | `SessionRegistry` / `PetAggregator` 等核心组件标 `@MainActor`；UI 订阅用 Combine `PassthroughSubject` / `@Published`。 |
-| 持久化 | `JSONEncoder` + 文件 | 仅 `~/.hopet/config.json`（偏好）与 `~/.hopet/themes/<id>/manifest.json`（用户主题元数据）。Session state 不落盘（见 §7.3）。 |
-| 主题压缩 | 系统 `/usr/bin/ditto` (Process) | 用户主题 `.zip` 自动扫描时调用，避免引第三方 SPM 依赖。`ditto -x -k` 在 macOS 上的 zip 兼容性比 `/usr/bin/unzip` 更稳，对 macOS App 打包流派（含 `__MACOSX` 资源叉）兼容。 |
-| 命令行参数（hopet-emit / 未来 hopet CLI 伴侣） | 自实现的 flag 解析（`Sources/hopet-emit/main.swift`） | 二进制要尽可能小、零依赖（hook 每次触发都会 fork-exec 一次），用不上 swift-argument-parser。 |
+| App entry / preferences panel / pet bubbles | **SwiftUI** (macOS 14+) | Declarative, compositional UI; the pixel-art look is provided consistently by the custom-drawn components in `Theme/PixelChrome.swift` / `Theme/PixelControls.swift`. |
+| Frame-by-frame pet rendering | **SwiftUI `Image` frame sequence + `TimelineView`** | The built-in Hopi theme is sliced into 7×N PNG frames by `scripts/build-pet-animation.py`; GIF user themes are decoded with `ImageIO`, preserving variable frame delays; Codex pets decode v1 1536×1872 or v2 1536×2288 PNG / WebP sprite sheets directly with `ImageIO`, cropping only the contiguous visible standard frames from left to right to avoid playing transparent trailing cells. **No dependency on SpriteKit / SKView** — frame sequences + pixel-art rendering make no use of its feature set, and it would add SKScene lifecycle and hit-test complexity with transparent NSPanel windows. |
+| Notch bar / pet window | **AppKit** (`NSPanel`, `NSWindow`) + embedded SwiftUI | Needs `.nonactivatingPanel`, custom window levels, and cross-Space behavior, which SwiftUI scenes cannot provide. |
+| IPC | **Network.framework** `NWListener` (Unix path) | Recommended by Apple, no third-party dependencies, built-in TLS (not needed here but available). |
+| Concurrency | **Swift Concurrency** + **Combine** for state broadcasting | Core components such as `SessionRegistry` / `PetAggregator` are marked `@MainActor`; UI subscriptions use Combine `PassthroughSubject` / `@Published`. |
+| Persistence | `JSONEncoder` + files | Only `~/.hopet/config.json` (preferences) and `~/.hopet/themes/<id>/manifest.json` (user theme metadata). Session state is not persisted (see §7.3). |
+| Theme archives | System `/usr/bin/ditto` (Process) | Invoked when automatically scanning user theme `.zip` files, avoiding a third-party SPM dependency. On macOS, `ditto -x -k` has more reliable zip compatibility than `/usr/bin/unzip` and handles macOS app packaging conventions (including `__MACOSX` resource forks). |
+| Command-line arguments (hopet-emit / future hopet CLI companion) | Hand-written flag parsing (`Sources/hopet-emit/main.swift`) | The binary should be as small as possible with zero dependencies (every hook firing does a fork-exec), so swift-argument-parser is unnecessary. |
 
-### 4.2 最低系统要求
+### 4.2 Minimum System Requirements
 
-- **macOS 14.0 Sonoma** 及以上。
-  - SwiftUI `MenuBarExtra` 稳定；`NSPanel` 的 stage manager 行为成熟。
-  - Sonoma 起 Dynamic Notch 相关 API（通过 `NSScreen.safeAreaInsets`）稳定可用。
-- **Apple Silicon 优先**，同时兼容 Intel（不依赖 Neural Engine）。
+- **macOS 14.0 Sonoma** or later.
+  - SwiftUI `MenuBarExtra` is stable; `NSPanel` Stage Manager behavior is mature.
+  - Starting with Sonoma, the Dynamic Notch related APIs (via `NSScreen.safeAreaInsets`) are stable and usable.
+- **Apple Silicon first**, while remaining compatible with Intel (no Neural Engine dependency).
 
-### 4.3 构建与发布
+### 4.3 Build and Release
 
-- **Xcode 15+**，SwiftPM 管理三方依赖。
-- **代码签名**：不申请 Apple Developer ID，CI 产物仅做 ad-hoc 签名 (`codesign -s -`)。作为开源项目，不走公证 (Notarization) 流程。
-- **分发形式**：GitHub Releases 发布 `.dmg`。
-- **Gatekeeper 限制**：未公证 App 在 macOS 14+ 默认会被 Gatekeeper 拦截。README 需明确告知用户两种打开方式：
-  1. 终端执行 `xattr -dr com.apple.quarantine /Applications/Hopet.app`
-  2. 或先尝试打开（被拦截后），到 "系统设置 → 隐私与安全性" 点 "仍要打开"
-- **Homebrew 分发**：v0.2+ 视情况维护一个自有 tap (`brew install --cask <user>/hopet/hopet`)。**不承诺进入 Homebrew 官方 cask 仓库** —— 官方 cask 对未签名 App 的接收规则在变化，是否被接受取决于届时签名/公证状态。
-- **已知限制（写入 README 与 8.1 Onboarding）**：未签名版本每次升级后 TCC (Transparency, Consent and Control，macOS 权限数据库) 会遗忘授权，用户需重新勾选 Accessibility / Automation / Notifications。
-- **自动更新**（v0.2+）：Sparkle 2（注意：未签名的 Sparkle 更新流程需要额外配置 EdDSA 签名而非 code signing）。
+- **Xcode 15+**, SwiftPM manages third-party dependencies.
+- **Code signing**: no Apple Developer ID is requested; CI artifacts are only ad-hoc signed (`codesign -s -`). As an open-source project, it does not go through notarization.
+- **Distribution format**: `.dmg` published on GitHub Releases.
+- **Gatekeeper restrictions**: un-notarized apps are blocked by Gatekeeper by default on macOS 14+. The README must clearly tell users the two ways to open the app:
+  1. Run `xattr -dr com.apple.quarantine /Applications/Hopet.app` in the terminal
+  2. Or try opening it first (after it is blocked), then go to "System Settings → Privacy & Security" and click "Open Anyway"
+- **Homebrew distribution**: from v0.2+, possibly maintain our own tap (`brew install --cask <user>/hopet/hopet`) as circumstances allow. **No commitment to getting into the official Homebrew cask repository** — the official cask acceptance rules for unsigned apps keep changing, and acceptance depends on the signing/notarization status at that time.
+- **Known limitation (documented in the README and 8.1 Onboarding)**: with unsigned builds, TCC (Transparency, Consent and Control, the macOS permission database) forgets authorizations after each upgrade, and users must re-enable Accessibility / Automation / Notifications.
+- **Auto-update** (v0.2+): Sparkle 2 (note: the Sparkle update flow for unsigned apps requires additional EdDSA signing configuration instead of code signing).
 
-### 4.4 依赖清单
+### 4.4 Dependency List
 
-`Package.swift` 的 `dependencies: []` 仍为空。Hopet 与 hopet-emit 都只依赖系统框架（AppKit / SwiftUI / Combine / Network / UserNotifications / ImageIO）。zip 解压走 `/usr/bin/ditto` 子进程，主题预览走 `ImageIO`，不引入 ZIPFoundation 或 Sparkle——零依赖是 v0.1 的硬约束，新增依赖须在 PR 描述中说明理由并经人类同意（见 AGENTS.md §3）。
+`Package.swift` still has an empty `dependencies: []`. Both Hopet and hopet-emit depend only on system frameworks (AppKit / SwiftUI / Combine / Network / UserNotifications / ImageIO). Zip extraction uses a `/usr/bin/ditto` child process and theme previews use `ImageIO`; neither ZIPFoundation nor Sparkle is introduced — zero dependencies is a hard constraint for v0.1, and any new dependency must be justified in the PR description and approved by a human (see AGENTS.md §3).
 
 ---
 
-## 5. 模块划分
+## 5. Module Breakdown
 
-Hopet 单 SPM target，目录按职责分层（见 AGENTS.md §2.1）。依赖方向自上而下、单向。下表 "实际目录" 列对应 `Sources/Hopet/` 下的子目录名。
+Hopet is a single SPM target, with directories layered by responsibility (see AGENTS.md §2.1). Dependencies flow top-down, in one direction. The "actual directory" names below correspond to subdirectories under `Sources/Hopet/`.
 
 ```mermaid
 flowchart LR
@@ -196,97 +196,97 @@ flowchart LR
     Theme --> Models
 ```
 
-### 5.1 Core/（守护核心，纯逻辑）
+### 5.1 Core/ (daemon core, pure logic)
 
-- `SessionRegistry` (@MainActor `ObservableObject`) — 所有活跃 Session 的注册表 + 全局唯一 `PetInstance`；通过 `PassthroughSubject<Mutation, Never>` 广播 `added/removed/stateChanged/fieldsUpdated`
-- `SessionStateMachine` (caseless enum) — 纯函数 `nextState(from:event:)`
-- `PetAggregator` — 订阅 `SessionRegistry.mutations`，按优先级聚合多 session → 单宠物（算法见 hooks-and-priority.md §3.2）
-- `ThinkingTimer` — 每 500 ms 扫描，把停留 ≥ 8 s 的 `responding` 升级为 `thinking`
-- `CompletedDecayTimer` — 每秒扫描，`completed` ≥ 2 s 后切回 `idle`；任意状态 `lastActivityAt` 距今 ≥ 10 min 时移除（VS Code Claude 插件等不发 `SessionEnd` 的宿主的兜底）
-- `HopetConfig` (`Codable`) + `ConfigStore` (@MainActor `ObservableObject`) — 用户偏好的事实之源 + 落盘（`~/.hopet/config.json`）
-- `HopetPaths` (caseless enum) — `~/.hopet/{bin,run,themes,logs,config.json}` 的统一计算
-- `HopetLog` (caseless enum) — 结构化日志 + `trace(tag:_:)` 事件流追踪
+- `SessionRegistry` (@MainActor `ObservableObject`) — registry of all active Sessions + the single global `PetInstance`; broadcasts `added/removed/stateChanged/fieldsUpdated` through a `PassthroughSubject<Mutation, Never>`
+- `SessionStateMachine` (caseless enum) — pure function `nextState(from:event:)`
+- `PetAggregator` — subscribes to `SessionRegistry.mutations` and aggregates multiple sessions → a single pet by priority (algorithm in hooks-and-priority.md §3.2)
+- `ThinkingTimer` — scans every 500 ms and upgrades `responding` sessions that have stayed ≥ 8 s to `thinking`
+- `CompletedDecayTimer` — scans every second, switches `completed` back to `idle` after ≥ 2 s; removes a session in any state whose `lastActivityAt` is ≥ 10 min ago (a fallback for hosts such as the VS Code Claude extension that do not send `SessionEnd`)
+- `HopetConfig` (`Codable`) + `ConfigStore` (@MainActor `ObservableObject`) — source of truth for user preferences + persistence (`~/.hopet/config.json`)
+- `HopetPaths` (caseless enum) — centralized computation of `~/.hopet/{bin,run,themes,logs,config.json}`
+- `HopetLog` (caseless enum) — structured logging + `trace(tag:_:)` event stream tracing
 
-> Session state 不落盘（无 `PersistentStore`）。重启即丢失所有 Session，等下一条事件冷启重建。
+> Session state is not persisted (no `PersistentStore`). A restart loses all Sessions, which are cold-rebuilt from the next incoming event.
 
-### 5.2 IPC/（事件入口）
+### 5.2 IPC/ (event ingress)
 
-- `SocketServer` — 基于 `NWListener` 的 Unix Socket 服务端
-- `FrameCodec` — 长度前缀 JSON 帧编解码
-- `EventRouter` (@MainActor) — 把 `StateEvent` 路由到 `SessionRegistry`；附带：
-  - 同 `transcript_path` 子 agent → 主 session 重路由
-  - `pruneStaleSiblings`：同 cwd / 同终端宿主 / `lastActivityAt` 距今 > 90 s 的躺尸 session 自动清理
-  - `cancelPending` on `error` / `stop` 等终态事件
+- `SocketServer` — Unix socket server built on `NWListener`
+- `FrameCodec` — length-prefixed JSON frame encoding/decoding
+- `EventRouter` (@MainActor) — routes `StateEvent`s to `SessionRegistry`; additionally:
+  - Reroutes subagents with the same `transcript_path` → the main session
+  - `pruneStaleSiblings`: automatically cleans up dead sessions with the same cwd / same terminal host whose `lastActivityAt` is > 90 s ago
+  - `cancelPending` on terminal events such as `error` / `stop`
 
-### 5.3 Pet/（宠物与气泡渲染）
+### 5.3 Pet/ (pet and bubble rendering)
 
-- `PetWindowController` + 嵌套的 `PetWindow: NSPanel` — 置顶、非激活、跨 Space 的宿主窗口；可见性由 `SceneRouter` 绑定到 `UserDefaults pet.visible`
-- `PetStageView` (SwiftUI) — 一只宠物 + 紧贴它头顶的会话气泡列（**竖栈 + ScrollView**，详见 §12.4）
-- `PetBadgeView` — 宠物本体的占位徽章 / 动画容器
-- `SessionBubbleView` — 单个会话气泡：默认卡 / Permission 决策卡 / AskUserQuestion 答题卡 / ExitPlanMode 卡 / 普通问询卡
-- `FrameAnimationView` — `FrameAnimation` enum 的 dispatcher：`.bundlePNG` 走 `BundleFrameRenderer`（Bundle 内 PNG 帧序列 + `TimelineView`），`.gifFile` 走 `GIFAnimationView`，`.codexPetSpriteSheet` 走 PNG / WebP 图集裁帧渲染器
-- `GIFAnimationView` — `ImageIO` 解码用户主题 GIF，保留可变帧延迟，缓存 key = `(URL.path, mtime)`
-- `InputCoordinator` — 把气泡上的 Allow / Deny / AskUserQuestion 答题序列化成 `PermissionResponse` 写回挂起的 socket
-- `PermissionPrompter` — 旧 fire-and-forget 通知通道的占位（v0.1 起所有 Permission/AskUser 都走同步回包，PermissionPrompter 只剩极少边角分支）
+- `PetWindowController` + nested `PetWindow: NSPanel` — the always-on-top, non-activating, cross-Space host window; visibility is bound by `SceneRouter` to `UserDefaults pet.visible`
+- `PetStageView` (SwiftUI) — one pet + the column of session bubbles directly above its head (**vertical stack + ScrollView**, see §12.4)
+- `PetBadgeView` — placeholder badge / animation container for the pet itself
+- `SessionBubbleView` — a single session bubble: default card / Permission decision card / AskUserQuestion answer card / ExitPlanMode card / plain question card
+- `FrameAnimationView` — dispatcher for the `FrameAnimation` enum: `.bundlePNG` goes to `BundleFrameRenderer` (PNG frame sequence inside the bundle + `TimelineView`), `.gifFile` goes to `GIFAnimationView`, `.codexPetSpriteSheet` goes to the PNG / WebP sprite sheet frame-cropping renderer
+- `GIFAnimationView` — decodes user theme GIFs with `ImageIO`, preserves variable frame delays, cache key = `(URL.path, mtime)`
+- `InputCoordinator` — serializes Allow / Deny / AskUserQuestion answers from bubbles into a `PermissionResponse` and writes it back to the pending socket
+- `PermissionPrompter` — placeholder for the old fire-and-forget notification channel (since v0.1, all Permission/AskUser flows use synchronous replies; PermissionPrompter only covers a few remaining edge branches)
 
-> 没有 SpriteKit / SKView / SKTextureAtlas；没有独立的 `AnimationController` / `PetPositionManager` / `HitTestProxy`——SwiftUI + 透明 NSPanel 直接承担。
+> There is no SpriteKit / SKView / SKTextureAtlas, and no separate `AnimationController` / `PetPositionManager` / `HitTestProxy` — SwiftUI + a transparent NSPanel handle all of this directly.
 
-### 5.4 Notch/（刘海条）
+### 5.4 Notch/ (notch bar)
 
-- `NotchDetector` — 通过 `NSScreen.auxiliaryTopLeftArea / safeAreaInsets` 判断机型
-- `NotchWindow: NSPanel` — 吸附在刘海区域的无边框窗口；可见性由 `UserDefaults notch.enabled` 控制；无刘海机型 + `UserDefaults notch.fallbackBarEnabled = true` 时降级为顶部细条（同一个 `NotchWindow`，不再有独立的 `FallbackTopBarWindow` 类）
-- `NotchView` (SwiftUI) — 三态：collapsed / expanded / fullBubble
+- `NotchDetector` — determines the hardware model via `NSScreen.auxiliaryTopLeftArea / safeAreaInsets`
+- `NotchWindow: NSPanel` — a borderless window docked to the notch area; visibility is controlled by `UserDefaults notch.enabled`; on models without a notch with `UserDefaults notch.fallbackBarEnabled = true`, it falls back to a thin top bar (the same `NotchWindow`; there is no longer a separate `FallbackTopBarWindow` class)
+- `NotchView` (SwiftUI) — three states: collapsed / expanded / fullBubble
 
-### 5.5 Panel/（偏好面板）
+### 5.5 Panel/ (preferences panel)
 
-实际 Tab：`Overview · Themes · Appearance · Bindings · Hooks · Behavior · Notifs · About`（顺序见 preferences.md §2）。
+Actual tabs: `Overview · Themes · Appearance · Bindings · Hooks · Behavior · Notifs · About` (order per preferences.md §2).
 
-- `PreferencesWindowController` — 窗口 + SwiftUI HostingController
-- `PreferencesView` — 根视图，自绘 `PixelTabBar` + 内容区
-- `PreferencesPaneScaffold` — 每个 Tab 的统一外壳（标题、内边距、`PixelGridBackground` 透传）
+- `PreferencesWindowController` — window + SwiftUI HostingController
+- `PreferencesView` — root view, custom-drawn `PixelTabBar` + content area
+- `PreferencesPaneScaffold` — common shell for each tab (title, padding, `PixelGridBackground` passthrough)
 - `OverviewTab` / `ThemesTab` / `AppearanceTab` / `BindingsTab` / `HooksTab` / `BehaviorTab` / `NotificationsTab` / `AboutTab`
 
-### 5.6 Theme/（主题）
+### 5.6 Theme/ (themes)
 
-- `ThemePackage` (struct) — 运行时主题对象（详见 §6.6）
+- `ThemePackage` (struct) — runtime theme object (see §6.6)
 - `FrameAnimation` (enum) — `.bundlePNG(directory:framesPerSecond:)` / `.gifFile(url:)` / `.codexPetSpriteSheet(url:row:layout:framesPerSecond:)`
-- `DefaultTheme` (caseless enum) — 内置 Hopi 主题的硬编码构造，资源指向 `Sources/Hopet/Resources/Themes/Hopi/seal-<state>/*.png`
-- `ThemeStore` (@MainActor `ObservableObject`) — 主题列表 + active 主题 id；启动时扫描 `~/.hopet/themes/*/manifest.json`
-- `UserThemeImporter` (caseless enum) — 校验 8 个 PetState GIF 或 Codex pet（`pet.json` + PNG / WebP 图集）、复制到 `~/.hopet/themes/<id>/`、写 manifest；支持文件夹 / `.zip` 自动扫描
-- `UserThemeStore` — 用户主题元数据缓存
-- `PixelChrome` / `PixelControls` — 像素风 SwiftUI 部件库（`PixelChrome`, `PixelRoundedRectangle`, `PixelButtonStyle`, `PixelPalette`, `PixelToggle`, `PixelSegmentedControl`, `PixelTabBar`, `PixelGridBackground`, `PixelCard`, `PixelDropSlot`, `PixelScrollThumb`）。设计规范见 preferences.md §11
+- `DefaultTheme` (caseless enum) — hard-coded construction of the built-in Hopi theme, with resources pointing to `Sources/Hopet/Resources/Themes/Hopi/seal-<state>/*.png`
+- `ThemeStore` (@MainActor `ObservableObject`) — theme list + active theme id; scans `~/.hopet/themes/*/manifest.json` at startup
+- `UserThemeImporter` (caseless enum) — validates 8 PetState GIFs or a Codex pet (`pet.json` + PNG / WebP sprite sheet), copies them to `~/.hopet/themes/<id>/`, writes the manifest; supports automatic scanning of folders / `.zip`
+- `UserThemeStore` — cache of user theme metadata
+- `PixelChrome` / `PixelControls` — pixel-art SwiftUI component library (`PixelChrome`, `PixelRoundedRectangle`, `PixelButtonStyle`, `PixelPalette`, `PixelToggle`, `PixelSegmentedControl`, `PixelTabBar`, `PixelGridBackground`, `PixelCard`, `PixelDropSlot`, `PixelScrollThumb`). Design guidelines in preferences.md §11
 
-> 没有 `ThemeValidator` / `SpriteAtlasBuilder` / `AnimationCatalog` / `ThemeCache`（LRU）—— 内置主题硬编码、用户主题数量有限，全部常驻内存即可。
+> There is no `ThemeValidator` / `SpriteAtlasBuilder` / `AnimationCatalog` / `ThemeCache` (LRU) — the built-in theme is hard-coded and the number of user themes is limited, so keeping them all resident in memory is fine.
 
-### 5.7 HookKit/（Hook 工具）
+### 5.7 HookKit/ (hook tooling)
 
-- `HookScriptTemplates` (caseless enum) — Claude Code / Codex 的 hook 字典（in-process 生成，不再以 embedded resource 提供）
-- `HookInstaller` — 写入 / 反向移除 `~/.claude/settings.json` 与 `~/.codex/hooks.json`；顺手清理 v0.1 在 `~/.codex/config.toml` 留下的 `[notify]` 块；卸载逻辑就在 `HookInstaller` 内（无独立 `HookUninstaller` 类）
-- `HookDoctor` — 诊断 hooks 是否已正确安装与可执行
+- `HookScriptTemplates` (caseless enum) — hook dictionaries for Claude Code / Codex (generated in-process, no longer shipped as an embedded resource)
+- `HookInstaller` — writes to / reverse-removes from `~/.claude/settings.json` and `~/.codex/hooks.json`; also cleans up the `[notify]` block v0.1 left in `~/.codex/config.toml`; uninstall logic lives inside `HookInstaller` (no separate `HookUninstaller` class)
+- `HookDoctor` — diagnoses whether hooks are correctly installed and executable
 
-### 5.8 Models/（共享值类型）
+### 5.8 Models/ (shared value types)
 
-`AITool` / `PetState` / `Session` / `SessionBubble` / `PetInstance` / `StateEvent` / `EventKind` / `AnyCodable`。详见 §6。
+`AITool` / `PetState` / `Session` / `SessionBubble` / `PetInstance` / `StateEvent` / `EventKind` / `AnyCodable`. See §6.
 
-### 5.9 App/（入口）
+### 5.9 App/ (entry point)
 
-- `HopetApp` / `AppDelegate` — NSApplication 生命周期
-- `MenuBarItem` — 菜单栏入口
-- `SceneRouter` — 协调各窗口（PetWindow / NotchWindow / Preferences）启动顺序与 `ConfigStore` / `ThemeStore` 注入
+- `HopetApp` / `AppDelegate` — NSApplication lifecycle
+- `MenuBarItem` — menu bar entry
+- `SceneRouter` — coordinates the startup order of the windows (PetWindow / NotchWindow / Preferences) and the injection of `ConfigStore` / `ThemeStore`
 
 ---
 
-## 6. 数据模型
+## 6. Data Model
 
-所有核心模型均为 `Codable` 的 Swift `struct`，可直接序列化进磁盘与 IPC。
+All core models are `Codable` Swift `struct`s that can be serialized directly to disk and over IPC.
 
-### 6.1 AI 工具
+### 6.1 AI Tool
 
 ```swift
 enum AITool: String, Codable, CaseIterable {
     case claudeCode = "claude-code"
     case codex       = "codex"
-    case custom      // 预留：用户自定义接入
+    case custom      // reserved: user-defined integrations
 }
 ```
 
@@ -294,35 +294,35 @@ enum AITool: String, Codable, CaseIterable {
 
 ```swift
 public struct Session: Codable, Identifiable, Hashable, Sendable {
-    public let id: String                  // sessionId（hook 提供，或 hopet-emit 从 transcript_path 兜底）
+    public let id: String                  // sessionId (provided by the hook, or derived by hopet-emit from transcript_path as a fallback)
     public let tool: AITool
-    public var cwd: String                 // 会话工作目录（绝对路径）
-    public var title: String?              // 会话标题派生（首条 prompt 截 40 字符）；无标题时回退 cwdLastComponent
-    public var terminalApp: String?        // 已知所在终端 bundleId
-    public var terminalTty: String?        // 已知 tty，用于 pruneStaleSiblings 同宿主识别
-    public var terminalSessionId: String?  // 终端宿主自带的 session id（iTerm2 等）
+    public var cwd: String                 // session working directory (absolute path)
+    public var title: String?              // derived session title (first prompt truncated to 40 chars); falls back to cwdLastComponent when absent
+    public var terminalApp: String?        // known terminal bundleId
+    public var terminalTty: String?        // known tty, used by pruneStaleSiblings to identify the same host
+    public var terminalSessionId: String?  // the terminal host's own session id (iTerm2, etc.)
     public let startedAt: Date
     public var currentState: PetState
-    public var stateSince: Date            // 上次状态变更时刻
-    public var lastActivityAt: Date        // 最近一次收到任何事件的时间；用于 10 min 陈旧 session 清理
-    public var lastPromptSnippet: String?  // 最近一条 user prompt 摘要（≤256 字符）
-    public var lastAssistantMessage: String? // Stop hook 抽到的回复开头（≤120 字符），下一次 UserPromptSubmit 清空
+    public var stateSince: Date            // time of the last state change
+    public var lastActivityAt: Date        // time any event was last received; used for 10 min stale session cleanup
+    public var lastPromptSnippet: String?  // summary of the latest user prompt (≤256 chars)
+    public var lastAssistantMessage: String? // start of the reply extracted by the Stop hook (≤120 chars), cleared on the next UserPromptSubmit
 
-    // 同步类 hook 的待决策载荷——三者互斥（pendingKind 按优先级裁剪）：
-    public var pendingQuestion: String?        // 旧 fire-and-forget AskUserQuestion 路径残留，仅展示
-    public var pendingAskUser: PendingAskUser? // 结构化 AskUserQuestion，含 requestId，可同步回写 answers
-    public var pendingPermission: PendingPermission? // PermissionRequest 待决策，含 requestId
+    // Pending decision payloads for synchronous hooks — the three are mutually exclusive (pendingKind trims by priority):
+    public var pendingQuestion: String?        // leftover from the old fire-and-forget AskUserQuestion path, display only
+    public var pendingAskUser: PendingAskUser? // structured AskUserQuestion, includes requestId, answers can be written back synchronously
+    public var pendingPermission: PendingPermission? // pending PermissionRequest decision, includes requestId
 
-    public var cwdLastComponent: String { /* 从 cwd 派生 */ }
+    public var cwdLastComponent: String { /* derived from cwd */ }
     public var pendingKind: SessionPendingKind? { /* permission > planApproval > askUser > legacyQuestion */ }
 }
 ```
 
-`PendingPermission` 含 `requestId / toolName / command / filePath / plan`；其中 `toolName == "ExitPlanMode"` 时承载已 trim 的 plan markdown，气泡渲染 plan-approval 卡片（与普通 allow/deny 卡片展开高度差近 200 pt，所以 `SessionPendingKind` 把它单独列项）。
+`PendingPermission` contains `requestId / toolName / command / filePath / plan`; when `toolName == "ExitPlanMode"` it carries the trimmed plan markdown and the bubble renders a plan-approval card (its expanded height differs from a normal allow/deny card by nearly 200 pt, which is why `SessionPendingKind` lists it as a separate case).
 
-`PendingAskUser` 含 `requestId / questions: [AskUserQuestionItem] / originalToolInputJSON: Data`；用户作答后把 `answers = { 问题: 答案 }` 合进 `originalToolInputJSON` 作为 `updatedInput` 同步回写，Claude 把它当作 AskUserQuestion 工具的结果。
+`PendingAskUser` contains `requestId / questions: [AskUserQuestionItem] / originalToolInputJSON: Data`; after the user answers, `answers = { question: answer }` is merged into `originalToolInputJSON` and written back synchronously as `updatedInput`, which Claude treats as the result of the AskUserQuestion tool.
 
-Codex VSCode / Cursor 插件不会触发 `~/.codex/hooks.json`；Hopet 通过 `CodexVscodeSessionWatcher` 只读监听本机 `~/.codex/sessions/**/rollout-*.jsonl`，把 `task_started / user_message / function_call / function_call_output / task_complete / turn_aborted` 映射成同一批 `StateEvent` 后交给 `EventRouter`。该路径只负责状态展示，不生成 `permission_ask`，也不提供权限审批同步回包；插件自己的审批弹窗仍由 Codex VSCode / Cursor 处理。
+The Codex VSCode / Cursor extensions do not trigger `~/.codex/hooks.json`; Hopet uses `CodexVscodeSessionWatcher` to read-only watch the local `~/.codex/sessions/**/rollout-*.jsonl` files, mapping `task_started / user_message / function_call / function_call_output / task_complete / turn_aborted` to the same set of `StateEvent`s and handing them to `EventRouter`. This path only drives state display: it does not generate `permission_ask` and provides no synchronous reply for permission approvals; the extension's own approval prompts are still handled by Codex VSCode / Cursor.
 
 ### 6.3 PetState
 
@@ -339,11 +339,11 @@ enum PetState: String, Codable {
 }
 ```
 
-### 6.4 StateEvent（IPC payload）
+### 6.4 StateEvent (IPC payload)
 
 ```swift
 public struct StateEvent: Codable, Sendable {
-    public let schema: Int                  // 协议版本，当前 1
+    public let schema: Int                  // protocol version, currently 1
     public let sessionId: String
     public let tool: AITool
     public let event: EventKind
@@ -353,75 +353,75 @@ public struct StateEvent: Codable, Sendable {
     public let terminalTty: String?
     public let terminalSessionId: String?
     public let payload: [String: AnyCodable]?
-    public let requestId: String?           // 仅同步类 hook（permission_ask / ask_user 经 PermissionRequest）需要，用于反向回写
-    public let isSubagent: Bool?            // hopet-emit 识别 parent_session_id / agent_id 等标记后设置；EventRouter 会重路由到主 session
+    public let requestId: String?           // only needed by synchronous hooks (permission_ask / ask_user via PermissionRequest), used for writing the reply back
+    public let isSubagent: Bool?            // set by hopet-emit when it detects markers such as parent_session_id / agent_id; EventRouter reroutes to the main session
 }
 
 public enum EventKind: String, Codable, Sendable {
     case sessionStart    = "session_start"
-    case sessionEnd      = "session_end"        // SessionEnd hook，用于淘汰会话气泡
+    case sessionEnd      = "session_end"        // SessionEnd hook, used to retire session bubbles
     case userPrompt      = "user_prompt"
     case preToolUse      = "pre_tool_use"
     case postToolUse     = "post_tool_use"
-    case thinkingStart   = "thinking_start"     // 由 ThinkingTimer 注入，不来自 hook
-    case permissionAsk   = "permission_ask"     // PermissionRequest hook（非 AskUserQuestion）
-    case askUser         = "ask_user"           // AskUserQuestion：PreToolUse 路径（fire-and-forget 展示）/ PermissionRequest 路径（带 requestId 同步答题）
+    case thinkingStart   = "thinking_start"     // injected by ThinkingTimer, not from a hook
+    case permissionAsk   = "permission_ask"     // PermissionRequest hook (not AskUserQuestion)
+    case askUser         = "ask_user"           // AskUserQuestion: PreToolUse path (fire-and-forget display) / PermissionRequest path (synchronous answers with requestId)
     case askUserResolved = "ask_user_resolved"  // PostToolUse + tool_name=AskUserQuestion
     case stop            = "stop"
-    case error           = "error"              // PostToolUseFailure / StopFailure；EventRouter 仅做 cancelPending，不切 PetState
+    case error           = "error"              // PostToolUseFailure / StopFailure; EventRouter only calls cancelPending and does not change PetState
 }
 ```
 
-反向通道（Hopet → hopet-emit）只有一条 `PermissionResponse`：
+The reverse channel (Hopet → hopet-emit) has exactly one message, `PermissionResponse`:
 
 ```swift
 public struct PermissionResponse: Codable, Sendable {
     public let schema: Int
     public let requestId: String
     public let decision: String            // "allow" | "deny" | "ask"
-    public let reason: String?             // deny 时可选反馈文本（plan-approval 卡片用）
-    public let updatedInput: AnyCodable?   // AskUserQuestion 同步回写时填，承载 { questions, answers }
+    public let reason: String?             // optional feedback text on deny (used by the plan-approval card)
+    public let updatedInput: AnyCodable?   // filled in when writing AskUserQuestion answers back synchronously, carries { questions, answers }
 }
 ```
 
-### 6.5 PetInstance 与 SessionBubble
+### 6.5 PetInstance and SessionBubble
 
-**关键变化（v0.x 起）**：宠物**全局唯一**——所有 AI 工具的所有活跃 session 共用同一只宠物。宠物状态由全部 session 聚合得出（最高优先级胜出，见 §7.4）。`SessionBubble.tool` 字段保留作为来源元信息，但不再决定归属哪只宠物。
+**Key change (since v0.x)**: the pet is **globally unique** — all active sessions of all AI tools share the same pet. The pet's state is aggregated from all sessions (highest priority wins, see §7.4). The `SessionBubble.tool` field is kept as source metadata but no longer determines which pet it belongs to.
 
 ```swift
 struct PetInstance: Identifiable {
-    let id: UUID                       // 渲染实例 id
+    let id: UUID                       // rendering instance id
     var themeId: String
-    var screenPosition: CGPoint        // 宠物本体的中心坐标
+    var screenPosition: CGPoint        // center coordinate of the pet itself
     var visible: Bool
-    var aggregatedState: PetState      // 全体活跃 session 中最高优先级状态（见 §7.4）
-    var drivenBySessionId: String?     // 当前驱动动画的那个 session（高亮该气泡）
+    var aggregatedState: PetState      // highest-priority state among all active sessions (see §7.4)
+    var drivenBySessionId: String?     // the session currently driving the animation (its bubble is highlighted)
 }
 
 public struct SessionBubble: Identifiable, Sendable {
     public let id: String                  // = sessionId
-    public let tool: AITool                // 来源元信息（视图层目前不显式渲染 tool chip，但未来按工具区分时可用）
-    public var displayTitle: String        // 派生自 Session.title 或 cwdLastComponent，截至 40 字符
-    public var hasTitle: Bool              // false 表示 displayTitle 是 cwd 回退占位，视图避免重复渲染"标题行"
+    public let tool: AITool                // source metadata (the view layer does not currently render a tool chip, but it can be used to distinguish tools in the future)
+    public var displayTitle: String        // derived from Session.title or cwdLastComponent, truncated to 40 chars
+    public var hasTitle: Bool              // false means displayTitle is a cwd fallback placeholder, so the view avoids rendering a duplicate "title row"
     public var displayCwd: String
     public var state: PetState
-    public var lastAssistantMessage: String?    // 默认卡片第二行
+    public var lastAssistantMessage: String?    // second line of the default card
     public var pendingQuestion: String?
     public var pendingAskUser: PendingAskUser?
     public var pendingPermission: PendingPermission?
 }
 ```
 
-> 旧字段 `orbitAngle / orbitRing / displayElapsed / expanded` 已删除：v0.x 后气泡列改为**竖栈 + ScrollView**（详见 §12.4），不再环绕宠物排列；耗时由视图层基于 `Session.stateSince` 实时计算并通过 `stateDurationPhrase` 渲染，不进数据模型；"展开态"由是否存在 `pendingPermission / pendingAskUser / pendingQuestion` 隐式决定，不需要单独的 expanded 标志。
+> The old fields `orbitAngle / orbitRing / displayElapsed / expanded` have been removed: since v0.x the bubble column is a **vertical stack + ScrollView** (see §12.4) and no longer orbits the pet; elapsed time is computed live by the view layer from `Session.stateSince` and rendered via `stateDurationPhrase`, so it is not part of the data model; the "expanded state" is implied by the presence of `pendingPermission / pendingAskUser / pendingQuestion`, so no separate expanded flag is needed.
 
-**气泡生命周期**：
-- **创建**：任意事件遇到新 `sessionId` → `EventRouter` 创建 Session 并随之产生 SessionBubble
-- **更新**：`Session` 任意字段变化 → `SessionRegistry.mutations` 广播 → `PetStageView` 重新渲染列表
-- **淘汰**：`SessionEnd` hook、用户在气泡右上角点 ✕（`InputCoordinator.dismissSession`）、`CompletedDecayTimer` 检测到 `lastActivityAt` 距今 ≥ 10 min、或 `EventRouter.pruneStaleSiblings` 检测到同 cwd / 同终端宿主下出现新 session 且旧 session `lastActivityAt` 距今 > 90 s
+**Bubble lifecycle**:
+- **Creation**: any event with a new `sessionId` → `EventRouter` creates the Session, which in turn produces a SessionBubble
+- **Update**: any `Session` field changes → `SessionRegistry.mutations` broadcasts → `PetStageView` re-renders the list
+- **Retirement**: the `SessionEnd` hook, the user clicking ✕ in the bubble's top-right corner (`InputCoordinator.dismissSession`), `CompletedDecayTimer` detecting `lastActivityAt` ≥ 10 min ago, or `EventRouter.pruneStaleSiblings` detecting a new session under the same cwd / same terminal host while the old session's `lastActivityAt` is > 90 s ago
 
 ### 6.6 ThemePackage
 
-实际运行时模型已大幅简化。内置 Hopi 主题在 `Sources/Hopet/Theme/DefaultTheme.swift` 硬编码构造，**不读 manifest**；用户主题用 `~/.hopet/themes/<id>/manifest.json` + 8 个 GIF 文件（详见 preferences.md §5）。
+The actual runtime model has been greatly simplified. The built-in Hopi theme is constructed in hard-coded form in `Sources/Hopet/Theme/DefaultTheme.swift` and **does not read a manifest**; user themes use `~/.hopet/themes/<id>/manifest.json` + 8 GIF files (see preferences.md §5).
 
 ```swift
 public struct ThemePackage: Identifiable, Hashable, Sendable {
@@ -430,17 +430,17 @@ public struct ThemePackage: Identifiable, Hashable, Sendable {
     public let version: String
     public let author: String?
     public let description: String?
-    public let glyphs: [PetState: String]                  // 主题未挂动画时的占位文字（如 "💤 Idle"）
+    public let glyphs: [PetState: String]                  // placeholder text when the theme has no animation for a state (e.g. "💤 Idle")
     public let animations: [PetState: FrameAnimation]
     public let accentOverrides: [PetState: ColorToken]
-    public let isUserProvided: Bool                        // true 时 ThemesTab 显示 Delete
-    public let sourceDirectory: URL?                       // 用户主题目录绝对路径；内置为 nil
+    public let isUserProvided: Bool                        // when true, ThemesTab shows Delete
+    public let sourceDirectory: URL?                       // absolute path of the user theme directory; nil for built-in
 }
 
-/// 逐帧动画来源。
+/// Source of a frame-by-frame animation.
 public enum FrameAnimation: Hashable, Sendable {
-    case bundlePNG(directory: String, framesPerSecond: Double) // 内置主题：Bundle.module 内 PNG 帧目录
-    case gifFile(url: URL)                                     // 用户主题：单个 GIF 文件
+    case bundlePNG(directory: String, framesPerSecond: Double) // built-in theme: PNG frame directory inside Bundle.module
+    case gifFile(url: URL)                                     // user theme: a single GIF file
     case codexPetSpriteSheet(
         url: URL,
         row: CodexPetAnimation,
@@ -452,29 +452,29 @@ public enum FrameAnimation: Hashable, Sendable {
 public struct ColorToken: Hashable, Sendable { /* RGB */ }
 ```
 
-**用户主题 GIF manifest 默认 4 个字段**（preferences.md §5.2）：
+**User GIF theme manifests have 4 fields by default** (preferences.md §5.2):
 
 ```json
-{ "schemaVersion": 1, "id": "user.<slug>.<uuid8>", "name": "<用户输入>", "createdAt": "2026-05-09T12:34:56Z" }
+{ "schemaVersion": 1, "id": "user.<slug>.<uuid8>", "name": "<user input>", "createdAt": "2026-05-09T12:34:56Z" }
 ```
 
-GIF 主题的 8 个 GIF 文件按 `PetState.rawValue` 命名（`idle.gif` / `tool-use.gif` / `permission-prompt.gif` …），任一缺失视为非法。Codex pet 主题改为存储一个 `spritesheet.png` 或 `spritesheet.webp`，其源 `pet.json` 的元数据保存在 Hopet manifest 的可选字段；两种格式均沿用 schemaVersion 1，旧 GIF 主题不受影响。
+The 8 GIF files of a GIF theme are named after `PetState.rawValue` (`idle.gif` / `tool-use.gif` / `permission-prompt.gif` …); if any is missing, the theme is invalid. Codex pet themes instead store a single `spritesheet.png` or `spritesheet.webp`, with the metadata from the source `pet.json` kept in optional fields of the Hopet manifest; both formats keep schemaVersion 1, and existing GIF themes are unaffected.
 
-**约定**：
-- 内置 Hopi 主题无 manifest，资源路径硬编码到 `Resources/Themes/Hopi/seal-<state>/*.png`
-- 用户主题任一 GIF 缺失 / UTI 不是 `public.gif` / 帧数 0 → 拒绝导入，半成品目录回滚
-- 没有过渡动画模型（`TransitionStyle` 已删除）：SwiftUI 渲染层用极短直线动画即可
-- 没有 `loop` 字段：默认全部循环；`completed` 等非循环语义由视图层根据 `PetState` 自行处理
+**Conventions**:
+- The built-in Hopi theme has no manifest; resource paths are hard-coded to `Resources/Themes/Hopi/seal-<state>/*.png`
+- If any user theme GIF is missing / its UTI is not `public.gif` / it has 0 frames → the import is rejected and the partial directory is rolled back
+- There is no transition animation model (`TransitionStyle` has been removed): a very short linear animation in the SwiftUI rendering layer is enough
+- There is no `loop` field: everything loops by default; non-looping semantics such as `completed` are handled by the view layer based on `PetState`
 
-### 6.7 主题选择（全局单一）
+### 6.7 Theme Selection (single global theme)
 
-v0.x 起宠物全局唯一，主题也只有一个全局值——`HopetConfig.activeThemeId`。`ToolThemeBinding` 结构已废弃，未来若引入按 cwd / session 切主题，会单独建模，不会回到"按 AI 工具绑定"。
+Since v0.x the pet is globally unique, and so there is only one global theme value — `HopetConfig.activeThemeId`. The `ToolThemeBinding` struct is deprecated; if per-cwd / per-session theme switching is introduced in the future, it will be modeled separately and will not go back to "binding per AI tool".
 
 ---
 
-## 7. 会话状态机
+## 7. Session State Machine
 
-### 7.1 状态图
+### 7.1 State Diagram
 
 ```mermaid
 stateDiagram-v2
@@ -502,97 +502,97 @@ stateDiagram-v2
     responding --> completed: stop
     thinking --> completed: stop
     toolUse --> completed: stop
-    completed --> idle: 2s 延迟
+    completed --> idle: 2s delay
 ```
 
-> `error` 事件**不在状态图中**：`PostToolUseFailure` 在实际 Claude 使用中包含 `grep` / `head` / `ls` 等命令的非零退出，发得过于频繁；状态机收到 `error` 时只触发 `EventRouter.cancelPending` 清掉挂起的权限 / 答题气泡，**当前 `PetState` 保持不变**。`errorInterrupted` 状态值仍保留，等未来出现真正的"会话级错误"事件源再启用。
+> The `error` event is **not in the state diagram**: in real Claude usage `PostToolUseFailure` includes non-zero exits from commands such as `grep` / `head` / `ls` and fires far too often; when the state machine receives `error`, it only triggers `EventRouter.cancelPending` to clear pending permission / answer bubbles, and **the current `PetState` stays unchanged**. The `errorInterrupted` state value is still kept, to be re-enabled once a real "session-level error" event source exists.
 
-### 7.2 转换表
+### 7.2 Transition Table
 
-| 当前状态 | 事件 | 下一状态 | 事件来源 / 备注 |
+| Current state | Event | Next state | Event source / notes |
 | --- | --- | --- | --- |
-| *（任意）* | `session_start` | idle | Claude `SessionStart` hook，注册 Session、创建对应气泡 |
-| *（任意）* | `session_end` | *（移除）* | Claude `SessionEnd` hook，从 Registry 移除 Session、淘汰气泡、触发宠物聚合重算 |
-| idle / errorInterrupted / askUser | `user_prompt` | responding | Claude `UserPromptSubmit` hook，记录 lastPromptSnippet |
-| responding | `thinking_start` | thinking | **由 `ThinkingTimer` 主动判定**（responding 持续 ≥ 8s），无对应 hook |
-| idle / responding / thinking | `pre_tool_use` | toolUse | Claude `PreToolUse` hook，**且 `tool_name != "AskUserQuestion"`**（AskUserQuestion 走下面的 `ask_user` 行）。`idle → toolUse` 用于冷启动场景（subagent reroute / 缺 SessionStart 的宿主） |
-| toolUse | `post_tool_use` | responding | Claude `PostToolUse` hook，**且 `tool_name != "AskUserQuestion"`** |
-| idle / responding / thinking / toolUse | `permission_ask` | permissionPrompt | Claude `PermissionRequest` hook（不再做 Notification 回退，见 hooks-and-priority.md §1）。`idle → permissionPrompt` 兜底未注册 session 上首条就是权限请求的冷启路径 |
-| permissionPrompt | `post_tool_use` | responding | 用户点 Allow → Claude 继续工具调用 → 触发 PostToolUse |
-| permissionPrompt | `stop` | completed | 用户决策落地后 Claude 结束这一轮 |
-| idle / responding / thinking / toolUse | `ask_user` | askUser | Claude `PreToolUse` hook 且 `tool_name == "AskUserQuestion"` |
-| askUser | `ask_user_resolved` | responding | Claude `PostToolUse` hook 且 `tool_name == "AskUserQuestion"` |
-| askUser | `user_prompt` | responding | 兜底：若用户主动新发 prompt 而 PostToolUse 漏触发 |
-| askUser | `stop` | completed | 若 Claude 在 askUser 期间直接结束（罕见，但保留兜底） |
+| *(any)* | `session_start` | idle | Claude `SessionStart` hook; registers the Session and creates its bubble |
+| *(any)* | `session_end` | *(removed)* | Claude `SessionEnd` hook; removes the Session from the Registry, retires the bubble, triggers pet aggregation recomputation |
+| idle / errorInterrupted / askUser | `user_prompt` | responding | Claude `UserPromptSubmit` hook; records lastPromptSnippet |
+| responding | `thinking_start` | thinking | **Determined actively by `ThinkingTimer`** (responding lasts ≥ 8s); no corresponding hook |
+| idle / responding / thinking | `pre_tool_use` | toolUse | Claude `PreToolUse` hook, **with `tool_name != "AskUserQuestion"`** (AskUserQuestion uses the `ask_user` row below). `idle → toolUse` covers cold-start scenarios (subagent reroute / hosts missing SessionStart) |
+| toolUse | `post_tool_use` | responding | Claude `PostToolUse` hook, **with `tool_name != "AskUserQuestion"`** |
+| idle / responding / thinking / toolUse | `permission_ask` | permissionPrompt | Claude `PermissionRequest` hook (no more Notification fallback, see hooks-and-priority.md §1). `idle → permissionPrompt` is the fallback for the cold-start path where the first event of an unregistered session is a permission request |
+| permissionPrompt | `post_tool_use` | responding | User clicks Allow → Claude continues the tool call → fires PostToolUse |
+| permissionPrompt | `stop` | completed | Claude ends the turn after the user's decision is applied |
+| idle / responding / thinking / toolUse | `ask_user` | askUser | Claude `PreToolUse` hook with `tool_name == "AskUserQuestion"` |
+| askUser | `ask_user_resolved` | responding | Claude `PostToolUse` hook with `tool_name == "AskUserQuestion"` |
+| askUser | `user_prompt` | responding | Fallback: the user actively sends a new prompt and PostToolUse was missed |
+| askUser | `stop` | completed | Claude ends directly while in askUser (rare, but the fallback is kept) |
 | responding / toolUse / thinking | `stop` | completed | Claude `Stop` hook |
-| completed | *（2s timeout）* | idle | `CompletedDecayTimer` 处理 |
-| *（任意）* | `error` | *（不切，仅 cancelPending）* | 见 §7.1 注 |
+| completed | *(2s timeout)* | idle | Handled by `CompletedDecayTimer` |
+| *(any)* | `error` | *(no change, cancelPending only)* | See the note in §7.1 |
 
-### 7.3 超时与降级
+### 7.3 Timeouts and Degradation
 
-| 规则 | 描述 |
+| Rule | Description |
 | --- | --- |
-| **Thinking 自动升级** | `ThinkingTimer` 每 500 ms 扫描，把 `responding` 停留 ≥ 8 s 的 session 切到 `thinking`。`thinking` 状态本身不再二次降级 |
-| **Completed 自然回 idle** | `CompletedDecayTimer` 每秒扫描，`completed` 停留 ≥ 2 s 切回 `idle` |
-| **toolUse 长执行** | `toolUse` **不做自动 idle 降级**——必须严格等待 `post_tool_use` / `error` / `stop`，避免 `npm install` / `pytest` 等长任务中途被误判为空闲 |
-| **陈旧 Session 清理（10 min）** | `CompletedDecayTimer` 顺手检查 `Session.lastActivityAt`，距今 ≥ 10 min 无任何事件即从 Registry 移除。给 VS Code Claude 插件等不发 `SessionEnd` hook 的宿主兜底 |
-| **同宿主躺尸清理（90 s）** | `EventRouter.pruneStaleSiblings`：每当一条事件触发新建 Session，扫同 cwd / 同终端宿主（tty / terminalApp / terminalSessionId 匹配）的其它 Session，`lastActivityAt` 距今 > 90 s 的直接移除。处理"同一个终端 tab 里反复 `claude` 启动"的情况 |
-| **App 重启恢复** | 不做。Session state 不落盘，App 重启即丢失全部 Session，下一条事件冷启重建（Registry 在 `idle → permission_ask` / `idle → pre_tool_use` 等转换上有兜底） |
-| **动画过渡** | 由 SwiftUI 视图层 `withAnimation` 控制，模型层不去重 |
+| **Automatic thinking upgrade** | `ThinkingTimer` scans every 500 ms and switches sessions that have stayed in `responding` for ≥ 8 s to `thinking`. The `thinking` state itself is not degraded further |
+| **Completed naturally returns to idle** | `CompletedDecayTimer` scans every second and switches `completed` back to `idle` after ≥ 2 s |
+| **Long-running toolUse** | `toolUse` **is never automatically degraded to idle** — it strictly waits for `post_tool_use` / `error` / `stop`, so long tasks such as `npm install` / `pytest` are not mistaken for idle halfway through |
+| **Stale session cleanup (10 min)** | `CompletedDecayTimer` also checks `Session.lastActivityAt` and removes the session from the Registry if there has been no event for ≥ 10 min. A fallback for hosts such as the VS Code Claude extension that do not send the `SessionEnd` hook |
+| **Same-host dead session cleanup (90 s)** | `EventRouter.pruneStaleSiblings`: whenever an event creates a new Session, scan other Sessions with the same cwd / same terminal host (matching tty / terminalApp / terminalSessionId) and directly remove those whose `lastActivityAt` is > 90 s ago. Handles "repeatedly launching `claude` in the same terminal tab" |
+| **Recovery after app restart** | Not done. Session state is not persisted; restarting the app loses all Sessions, which are cold-rebuilt from the next event (the Registry has fallbacks on transitions such as `idle → permission_ask` / `idle → pre_tool_use`) |
+| **Animation transitions** | Controlled by `withAnimation` in the SwiftUI view layer; the model layer does no deduplication |
 
-> Hopet **不假设** hook 脚本会发 heartbeat。Core 不基于"x 秒无事件"做主动状态推断（thinking 升级除外，因为它只发生在 `responding` 内）。
+> Hopet **does not assume** hook scripts send heartbeats. Core does not infer state from "no events for x seconds" (except the thinking upgrade, because that only happens within `responding`).
 
-### 7.4 Subagent 重路由
+### 7.4 Subagent Rerouting
 
-Claude Code 子 agent 触发同步类 hook（permission_ask / ask_user）时，`hopet-emit` 根据 stdin 中 `parent_session_id` / `agent_id` / `subagent_id` / `subagent_type` / `agent_type` 任一存在即视为 subagent，给 `StateEvent.isSubagent = true`。`EventRouter` 收到带 subagent 标记的同步 hook 时：
+When a Claude Code subagent triggers a synchronous hook (permission_ask / ask_user), `hopet-emit` treats it as a subagent if any of `parent_session_id` / `agent_id` / `subagent_id` / `subagent_type` / `agent_type` is present in stdin, and sets `StateEvent.isSubagent = true`. When `EventRouter` receives a synchronous hook with the subagent flag:
 
-1. 用 `transcript_path` 找到该 transcript 上首个见到的"主 session id"
-2. 调用 `StateEvent.reroute(toSessionId:)` 把 sessionId 改写成主 session 的 id
-3. 重新走一遍状态机 → 气泡挂在主 session 上
+1. Use `transcript_path` to find the first "main session id" seen on that transcript
+2. Call `StateEvent.reroute(toSessionId:)` to rewrite the sessionId to the main session's id
+3. Run it through the state machine again → the bubble attaches to the main session
 
-子 agent 自身不创建 Session、不显示气泡——从用户视角看是"主会话在等你回答"。`StateEvent.isSubagent` 字段在状态类（非同步）事件上也用于直接丢弃，避免主气泡被子 agent 的 toolUse 闪烁。
+The subagent itself does not create a Session or show a bubble — from the user's point of view, it is "the main session waiting for your answer". On state (non-synchronous) events, the `StateEvent.isSubagent` field is also used to drop the event outright, so the main bubble does not flicker with the subagent's toolUse.
 
-### 7.4 宠物聚合状态（多 session → 单宠物）
+### 7.4 Aggregated Pet State (multiple sessions → single pet)
 
-宠物全局唯一，其 `aggregatedState` 等于所有活跃 session（跨工具）的最高优先级状态。
+The pet is globally unique; its `aggregatedState` equals the highest-priority state among all active sessions (across tools).
 
-**优先级表、聚合算法、tie-break 规则、边界情况** —— 单一权威来源在 [hooks-and-priority.md §2 与 §3](./hooks-and-priority.md#2-petstate-优先级)。本节仅描述触发与广播的 Combine 链路：
+**Priority table, aggregation algorithm, tie-break rules, edge cases** — the single authoritative source is [hooks-and-priority.md §2 and §3](./hooks-and-priority.md#2-petstate-priority). This section only describes the Combine pipeline for triggering and broadcasting:
 
 ```
-Session.currentState 变化
+Session.currentState changes
     │
     ▼
 SessionRegistry.didMutate(.session(id, newState))
     │
     ▼
-PetAggregator.recompute()           ← 同步执行
+PetAggregator.recompute()           ← runs synchronously
     │
     ▼
-PetInstance.aggregatedState 改变
+PetInstance.aggregatedState changes
     │
     ▼  Combine: petStatePublisher
     ▼
-HopetPet.AnimationController        ← 切换宠物动画
-HopetNotch.NotchView                ← 更新刘海条文案
-HopetPet.SessionBubbleHost          ← 更新被高亮的 leader 气泡
+HopetPet.AnimationController        ← switches the pet animation
+HopetNotch.NotchView                ← updates the notch bar text
+HopetPet.SessionBubbleHost          ← updates the highlighted leader bubble
 ```
 
-`PetAggregator` 实现于 HopetCore；订阅者使用 `.removeDuplicates()` 防止冗余动画切换。
+`PetAggregator` is implemented in HopetCore; subscribers use `.removeDuplicates()` to prevent redundant animation switches.
 
 ---
 
-## 8. 附录 A：IPC 协议
+## 8. Appendix A: IPC Protocol
 
-### 8.1 传输
+### 8.1 Transport
 
-- **类型**：Unix Domain Socket（STREAM）
-- **路径**：`$HOME/.hopet/run/hopetd.sock`
-- **权限**：`0600`，仅当前用户可读写
-- **可用性**：Hopet.app 启动时创建，退出时删除；启动若发现残留 socket 先尝试连接，连接失败则 unlink 重建
+- **Type**: Unix Domain Socket (STREAM)
+- **Path**: `$HOME/.hopet/run/hopetd.sock`
+- **Permissions**: `0600`, readable/writable only by the current user
+- **Availability**: created when Hopet.app launches and deleted on quit; if a leftover socket is found at launch, Hopet first tries to connect to it, and if the connection fails it unlinks and recreates it
 
-### 8.2 帧格式
+### 8.2 Frame Format
 
-长度前缀 JSON，单向：hook → HopetCore。
+Length-prefixed JSON, one direction: hook → HopetCore.
 
 ```
 ┌─────────── 4 bytes ───────────┬──────── N bytes ────────┐
@@ -600,9 +600,9 @@ HopetPet.SessionBubbleHost          ← 更新被高亮的 leader 气泡
 └───────────────────────────────┴────────────────────────┘
 ```
 
-Hopet 不强制要求 ack；hook 脚本 fire-and-forget 即可，失败静默不阻塞 AI 主流程。
+Hopet does not require an ack; hook scripts can simply fire and forget, and failures are silent and never block the AI's main flow.
 
-### 8.3 StateEvent JSON Schema（v1）
+### 8.3 StateEvent JSON Schema (v1)
 
 ```json
 {
@@ -631,18 +631,18 @@ Hopet 不强制要求 ack；hook 脚本 fire-and-forget 即可，失败静默不
 }
 ```
 
-### 8.4 Claude Code Hook 脚本样例
+### 8.4 Claude Code Hook Script Examples
 
 #### 8.4.1 `hopet-emit` Helper
 
-为避免 shell 字符串拼接 JSON 时的引号/换行/反斜杠注入风险，HopetHookKit 在 App 安装时把一个 **静态链接的 Swift CLI 小工具** `hopet-emit` 拷贝到 `~/.hopet/bin/hopet-emit`。它的职责单一：
+To avoid quote/newline/backslash injection risks when building JSON through shell string concatenation, HopetHookKit copies a **statically linked Swift CLI tool**, `hopet-emit`, to `~/.hopet/bin/hopet-emit` when the app installs hooks. Its responsibilities are narrow:
 
-1. 读 stdin 上的 Claude/Codex 原始 hook JSON
-2. 与命令行参数合并为合法 `StateEvent` JSON（用 `JSONEncoder`，绝不字符串拼接）
-3. 长度前缀帧写入 `~/.hopet/run/hopetd.sock`
-4. socket 不存在或写入失败时静默退出 0，绝不阻塞 AI 主流程
+1. Read the raw Claude/Codex hook JSON from stdin
+2. Merge it with the command-line arguments into a valid `StateEvent` JSON (using `JSONEncoder`, never string concatenation)
+3. Write it as a length-prefixed frame to `~/.hopet/run/hopetd.sock`
+4. If the socket does not exist or the write fails, exit 0 silently; never block the AI's main flow
 
-调用接口：
+Invocation interface:
 
 ```text
 hopet-emit --tool <claude-code|codex> --event <event-kind>
@@ -651,31 +651,31 @@ hopet-emit --tool <claude-code|codex> --event <event-kind>
             < hook_payload.json
 ```
 
-`--require` 与 `--exclude` 用于在 helper 内部对 stdin JSON 做条件过滤（字段路径支持点号嵌套，如 `tool_input.command`）：
+`--require` and `--exclude` are used to filter the stdin JSON conditionally inside the helper (field paths support dot-separated nesting, e.g. `tool_input.command`):
 
-- 所有 `--require` 必须**全部满足**才发送事件
-- 任一 `--exclude` 条件**满足**则**不**发送事件
-- 不满足时 helper 静默退出 0，**不发送事件**，绝不阻塞 hook 主流程
+- **All** `--require` conditions must be satisfied for the event to be sent
+- If **any** `--exclude` condition is satisfied, the event is **not** sent
+- When conditions are not met, the helper exits 0 silently, **sends no event**, and never blocks the hook's main flow
 
-典型用法：
+Typical usage:
 
 ```text
-# 仅 permission 类 Notification 触发 permission_ask
+# Only permission-type Notifications trigger permission_ask
 hopet-emit --tool claude-code --event permission_ask \
            --require notification_type=permission_prompt
 
-# AskUserQuestion 是普通 tool，但要单独走 ask_user 而非 pre_tool_use
+# AskUserQuestion is a regular tool, but must go to ask_user instead of pre_tool_use
 hopet-emit --tool claude-code --event ask_user \
            --require tool_name=AskUserQuestion
 
-# 普通 tool 调用：排除 AskUserQuestion，避免和上面的 ask_user 双发
+# Regular tool calls: exclude AskUserQuestion to avoid double-sending with ask_user above
 hopet-emit --tool claude-code --event pre_tool_use \
            --exclude tool_name=AskUserQuestion
 ```
 
-把"哪些 hook 子类型算什么状态"的决策放在 settings.json 与 helper flag 中，shell 端保持零脚本，规则可随 App 升级随时修订。
+The decision of "which hook subtype maps to which state" lives in settings.json and the helper flags, so the shell side has zero scripts and the rules can be revised at any time with app upgrades.
 
-#### 8.4.2 `~/.claude/settings.json` 片段（HopetHookKit 自动 merge）
+#### 8.4.2 `~/.claude/settings.json` Snippet (merged automatically by HopetHookKit)
 
 ```json
 {
@@ -713,29 +713,29 @@ hopet-emit --tool claude-code --event pre_tool_use \
 }
 ```
 
-**两点关键路由设计**：
+**Two key routing design points**:
 
-1. **AskUserQuestion 路由**：`AskUserQuestion` 是 Claude Code 的内置 tool，每次调用都走标准 `PreToolUse` / `PostToolUse` hook，payload 中 `tool_name == "AskUserQuestion"` 是非常可靠的判别字段。Hopet 把这两个 hook 各拆成两条注册：用 `--require` 抓 AskUserQuestion 单独路由到 `ask_user` / `ask_user_resolved`，用 `--exclude` 在普通 `pre_tool_use` / `post_tool_use` 中排除掉 AskUserQuestion，避免双发。
-   > AskUserQuestion 的**同步答题**（带 `requestId`、用 `updatedInput.answers` 回包）实际走的是 **`PermissionRequest`** hook——`AskUserQuestion` 调用本身在 Claude 内部经过权限系统，触发同名 hook 且 `tool_name == "AskUserQuestion"`。`PreToolUse` 的 `ask_user` 路径只用于让气泡尽早展示提问文案（fire-and-forget）。两条路径并存：先 `PreToolUse` 让 UI 提前进入答题态，再 `PermissionRequest` 带来真正的 `requestId` 和 `originalToolInputJSON` 等待用户作答回写。
-2. **PermissionRequest 路由**：只注册 `PermissionRequest`。早期版本同时注册 `Notification + --require notification_type=permission_prompt` 作为兼容回退，实测两条 hook 会同步并发触发，把同一次权限事件双发，所以彻底删除（见 hooks-and-priority.md §1 注 1）。
+1. **AskUserQuestion routing**: `AskUserQuestion` is a built-in Claude Code tool; every call goes through the standard `PreToolUse` / `PostToolUse` hooks, and `tool_name == "AskUserQuestion"` in the payload is a very reliable discriminator. Hopet splits each of these two hooks into two registrations: `--require` captures AskUserQuestion and routes it separately to `ask_user` / `ask_user_resolved`, and `--exclude` removes AskUserQuestion from the regular `pre_tool_use` / `post_tool_use` to avoid double-sending.
+   > **Synchronous answering** for AskUserQuestion (with `requestId`, replying with `updatedInput.answers`) actually goes through the **`PermissionRequest`** hook — the `AskUserQuestion` call itself passes through Claude's permission system internally, triggering that hook with `tool_name == "AskUserQuestion"`. The `ask_user` path on `PreToolUse` is only used to show the question text in the bubble as early as possible (fire-and-forget). Both paths coexist: `PreToolUse` first puts the UI into answering mode early, then `PermissionRequest` brings the real `requestId` and `originalToolInputJSON` and waits for the user's answer to be written back.
+2. **PermissionRequest routing**: only `PermissionRequest` is registered. Earlier versions also registered `Notification + --require notification_type=permission_prompt` as a compatibility fallback, but in practice both hooks fired concurrently and double-sent the same permission event, so it was removed entirely (see hooks-and-priority.md §1, note 1).
 
-#### 8.4.3 关于 `--require` 与 `payload` 字段
+#### 8.4.3 About `--require` and the `payload` Field
 
-`hopet-emit` 在向 socket 发送的 `StateEvent.payload` 中，**仅保留以下白名单字段**（来自 Claude hook stdin），其它字段丢弃以减少敏感数据暴露：
+In the `StateEvent.payload` sent to the socket, `hopet-emit` **keeps only the following allowlisted fields** (from the Claude hook stdin); all other fields are dropped to reduce exposure of sensitive data:
 
-- `tool_name`、`tool_input`、`tool_input.command`（截断 256 字符）、`tool_input.file_path`、`tool_input.question`
-- `notification_type`、`message`（截断 256 字符）
-- `session_id`、`cwd`、`transcript_path`
-- `parent_session_id`、`agent_id`、`subagent_id`、`subagent_type`、`agent_type`（subagent 判据）
-- `assistant_message`（Stop hook 触发时由 hopet-emit 从 `transcript_path` 抽取出来的本轮 Claude 回复开头，已 trim + 截断 120 字符）
+- `tool_name`, `tool_input`, `tool_input.command` (truncated to 256 chars), `tool_input.file_path`, `tool_input.question`
+- `notification_type`, `message` (truncated to 256 chars)
+- `session_id`, `cwd`, `transcript_path`
+- `parent_session_id`, `agent_id`, `subagent_id`, `subagent_type`, `agent_type` (subagent indicators)
+- `assistant_message` (when the Stop hook fires, hopet-emit extracts the start of this turn's Claude reply from `transcript_path`, trimmed + truncated to 120 chars)
 
-权威源：`Sources/hopet-emit/main.swift` 的 `payloadKeyAllowlist`。这与 §10.3 隐私边界一致。
+Authoritative source: `payloadKeyAllowlist` in `Sources/hopet-emit/main.swift`. This is consistent with the privacy boundary in §10.3.
 
-### 8.5 Codex Hook 脚本样例（v0.2 起接入官方 hooks）
+### 8.5 Codex Hook Script Examples (official hooks integrated since v0.2)
 
-Codex CLI 0.129.0-alpha 起公开了与 Claude 几乎一致的细粒度生命周期 hook 体系。启用方式：`~/.codex/config.toml` 设 `[features] codex_hooks = true`，hook 注册写入 `~/.codex/hooks.json`，顶层结构与 Claude `settings.json.hooks` 字典完全同形（`{ "hooks": { <EventName>: [{ "hooks": [{ "type": "command", "command": "...", "timeout": <s> }] }] } }`）。Hopet v0.2 起直接接入这套 hook，取代 v0.1 的 `[notify]` 完成通知。
+Since Codex CLI 0.129.0-alpha, Codex exposes a fine-grained lifecycle hook system nearly identical to Claude's. To enable it: set `[features] codex_hooks = true` in `~/.codex/config.toml`; hook registrations are written to `~/.codex/hooks.json`, whose top-level structure has exactly the same shape as Claude's `settings.json.hooks` dictionary (`{ "hooks": { <EventName>: [{ "hooks": [{ "type": "command", "command": "...", "timeout": <s> }] }] } }`). Since v0.2, Hopet integrates with these hooks directly, replacing v0.1's `[notify]` completion notification.
 
-#### 8.5.1 `~/.codex/hooks.json` 片段（HopetHookKit 自动 merge）
+#### 8.5.1 `~/.codex/hooks.json` Snippet (merged automatically by HopetHookKit)
 
 ```json
 {
@@ -762,46 +762,46 @@ Codex CLI 0.129.0-alpha 起公开了与 Claude 几乎一致的细粒度生命周
 }
 ```
 
-合并策略与 Claude 一致：append Hopet 的 marker 条目、保留其它工具（clawd-on-desk 等）已经注册的条目；卸载时只剔除 hopet marker 的命令。`PermissionRequest` 的 timeout 给足够大的值（≈10 分钟）允许用户慢决策。
+The merge strategy is the same as for Claude: append Hopet's marker entries and keep entries already registered by other tools (clawd-on-desk, etc.); uninstalling removes only commands carrying the hopet marker. The `PermissionRequest` timeout is given a large enough value (≈10 minutes) to let the user take their time deciding.
 
-#### 8.5.2 `hopet-emit` 对 Codex payload 的差异处理
+#### 8.5.2 How `hopet-emit` Handles Codex Payload Differences
 
-详细字段差异表见 [hooks-and-priority.md §1.2](./hooks-and-priority.md#12-codex-cli-实际订阅的-6-个-hook-v02)。`hopet-emit` 在 `--tool codex` 路径上额外做两件事：
+The detailed field difference table is in [hooks-and-priority.md §1.2](./hooks-and-priority.md#12-codex-cli-the-6-subscribed-hooks-v02). On the `--tool codex` path, `hopet-emit` does two additional things:
 
-1. **`stop_hook_active=true` 静默退出**：Codex 的 Stop hook 同 Claude 一样有自递归保护标志，必须早退避免无限递归
-2. **`session_id` 兜底**：Codex 经常发空 `session_id`，但 `transcript_path` 形如 `rollout-<isoDateUtc>-<uuid>.jsonl`，文件名 UUID 稳定唯一。空 sid 时从 transcript_path 抽 uuid 拼成 `codex-<uuid>` 写回 payload，避免被 EventRouter 的 `anon-` 前缀逻辑当 subagent 丢弃
+1. **Silent exit on `stop_hook_active=true`**: like Claude, Codex's Stop hook has a self-recursion guard flag; it must exit early to avoid infinite recursion
+2. **`session_id` fallback**: Codex often sends an empty `session_id`, but `transcript_path` looks like `rollout-<isoDateUtc>-<uuid>.jsonl`, and the UUID in the filename is stable and unique. When the sid is empty, the uuid is extracted from transcript_path, formed into `codex-<uuid>`, and written back into the payload, so EventRouter's `anon-` prefix logic does not drop it as a subagent
 
-#### 8.5.3 Codex 能力边界
+#### 8.5.3 Codex Capability Boundaries
 
-| 状态 | 是否可识别 | 事件源 |
+| State | Detectable? | Event source |
 | --- | --- | --- |
 | `idle` | ✅ | SessionStart |
-| `responding` / `thinking` | ✅ | UserPromptSubmit + `ThinkingTimer` 8 s 升级 |
+| `responding` / `thinking` | ✅ | UserPromptSubmit + `ThinkingTimer` 8 s upgrade |
 | `tool-use` | ✅ | PreToolUse / PostToolUse |
-| `permission-prompt` | ✅ | PermissionRequest（同步回包） |
+| `permission-prompt` | ✅ | PermissionRequest (synchronous reply) |
 | `completed` | ✅ | Stop |
-| `ask-user` | ❌ | Codex 无 AskUserQuestion 内置 tool |
-| `error-interrupted` | ❌ | Codex 不分流错误 hook（Claude 上也已停用，见 §7.1 注） |
+| `ask-user` | ❌ | Codex has no built-in AskUserQuestion tool |
+| `error-interrupted` | ❌ | Codex does not split out error hooks (also disabled on Claude, see the note in §7.1) |
 
-**迁移：旧版 Hopet 写入的 `~/.codex/config.toml [notify]` 块** 在 install 时会被自动清理（识别 `# >>> hopet-managed >>>` / `# <<< hopet-managed <<<` 守卫行），避免 stop 事件被双发。
+**Migration: the `~/.codex/config.toml [notify]` block written by older Hopet versions** is cleaned up automatically on install (identified by the `# >>> hopet-managed >>>` / `# <<< hopet-managed <<<` guard lines) to avoid double-sending stop events.
 
-#### 8.5.4 Codex VSCode / Cursor 本地 rollout 监听
+#### 8.5.4 Codex VSCode / Cursor Local Rollout Watching
 
-Codex VSCode / Cursor 插件主会话不触发 `~/.codex/hooks.json`。Hopet App 启动时额外通过 `CodexVscodeSessionWatcher` 扫描并增量读取 `~/.codex/sessions/**/rollout-*.jsonl`，只接入 `session_meta.originator == "codex_vscode"` 或 `source == "vscode"` 且 `thread_source != "subagent"` 的主会话。
+Main sessions of the Codex VSCode / Cursor extensions do not trigger `~/.codex/hooks.json`. At launch, the Hopet app additionally uses `CodexVscodeSessionWatcher` to scan and incrementally read `~/.codex/sessions/**/rollout-*.jsonl`, ingesting only main sessions where `session_meta.originator == "codex_vscode"` or `source == "vscode"`, and `thread_source != "subagent"`.
 
-映射范围限定为非阻塞状态：`task_started / user_message` → `user_prompt`，`function_call / custom_tool_call` → `pre_tool_use`，最后一个 `function_call_output / custom_tool_call_output` → `post_tool_use`，`task_complete / turn_aborted` → `stop`。初始化扫描只读取文件头部 metadata 与尾部近期事件，避免大 rollout 文件在主线程全量解码。
+The mapping is limited to non-blocking states: `task_started / user_message` → `user_prompt`, `function_call / custom_tool_call` → `pre_tool_use`, the last `function_call_output / custom_tool_call_output` → `post_tool_use`, `task_complete / turn_aborted` → `stop`. The initial scan reads only the metadata at the head of the file and the recent events at its tail, to avoid fully decoding large rollout files on the main thread.
 
-权限审批不在这条路径内：rollout 中的 `exec_command` 可能携带 `sandbox_permissions = "require_escalated"` 和 `justification`，但没有同步 decision channel。Hopet 因此不展示 Codex VSCode / Cursor 插件的可交互审批气泡，Allow / Deny / Handoff 仍由插件自身 UI 处理。
+Permission approval is not part of this path: `exec_command` in a rollout may carry `sandbox_permissions = "require_escalated"` and `justification`, but there is no synchronous decision channel. Hopet therefore does not show interactive approval bubbles for the Codex VSCode / Cursor extensions; Allow / Deny / Handoff are still handled by the extension's own UI.
 
 ---
 
-## 9. 附录 B：主题包规范
+## 9. Appendix B: Theme Package Specification
 
-> 实际实现见 [preferences.md §5](./preferences.md)。本节只描述当前形态与未来扩展计划。
+> For the actual implementation, see [preferences.md §5](./preferences.md). This section only describes the current form and future extension plans.
 
-### 9.1 当前形态：用户自定义主题
+### 9.1 Current Form: User Custom Themes
 
-用户主题位于 `~/.hopet/themes/<id>/`：
+User themes live in `~/.hopet/themes/<id>/`:
 
 ```
 ~/.hopet/themes/<id>/
@@ -816,133 +816,133 @@ Codex VSCode / Cursor 插件主会话不触发 `~/.codex/hooks.json`。Hopet App
 └── error-interrupted.gif
 ```
 
-文件名严格对齐 `PetState.rawValue`。8 个 GIF 文件**任一缺失即视为非法**。
+File names strictly match `PetState.rawValue`. **If any** of the 8 GIF files **is missing, the theme is invalid**.
 
 ```json
 {
   "schemaVersion": 1,
   "id": "user.<slug>.<uuid8>",
-  "name": "<用户输入>",
+  "name": "<user input>",
   "createdAt": "2026-05-09T12:34:56Z"
 }
 ```
 
-`id` 由 App 生成：slug 来自用户输入名经规整（小写、ASCII、空格转连字符），uuid8 防止重名碰撞，前缀 `user.` 与内置 `hopi.default` 命名空间隔离。
+The `id` is generated by the app: the slug comes from the user-entered name after normalization (lowercase, ASCII, spaces converted to hyphens), uuid8 prevents name collisions, and the `user.` prefix isolates the namespace from the built-in `hopi.default`.
 
-### 9.2 导入流程
+### 9.2 Import Flow
 
-详见 [preferences.md §5.3](./preferences.md)。导入入口支持两条路径：
+See [preferences.md §5.3](./preferences.md). The import entry point supports these paths:
 
-1. **8 槽手填**：用户在 sheet 上为 8 个 PetState 各拖入 / 选择一个 GIF
-2. **GIF 文件夹 / .zip 自动扫描**：`UserThemeImporter.DirectoryScan` 按文件名（忽略大小写与 `-`/`_`/空格）匹配 `PetState.rawValue`，自动填好 8 槽并报告缺失项 / 重复项 / 不识别的文件
-3. **Codex pet 文件夹 / .zip**：识别 `pet.json` 与 `spritesheet.png` / `spritesheet.webp`，校验 v1 的 8×9 或当前 v2 的 8×11（均为 192×208 单格）格式和连续可见帧后直接复制原图集；不生成 GIF 中间文件
+1. **Fill 8 slots manually**: in the sheet, the user drags in / selects one GIF for each of the 8 PetStates
+2. **Automatic scan of a GIF folder / .zip**: `UserThemeImporter.DirectoryScan` matches `PetState.rawValue` by file name (ignoring case and `-`/`_`/spaces), fills in the 8 slots automatically, and reports missing / duplicate / unrecognized files
+3. **Codex pet folder / .zip**: detects `pet.json` and `spritesheet.png` / `spritesheet.webp`, validates the v1 8×9 or current v2 8×11 format (both with 192×208 cells) and contiguous visible frames, then copies the original sprite sheet directly; no intermediate GIF files are generated
 
-校验：
-- UTI 必须是 `public.gif`（避免改名 `.gif` 绕过）
-- `CGImageSourceCreateWithURL` 必须成功且帧数 ≥ 1
-- 任一校验失败 → 删除半成品目录回滚
+Validation:
+- The UTI must be `public.gif` (prevents bypassing by renaming a file to `.gif`)
+- `CGImageSourceCreateWithURL` must succeed with a frame count ≥ 1
+- Any validation failure → the partial directory is deleted and rolled back
 
-Codex pet 的状态映射在 `CodexPetStateMapping` 固定：`idle→idle`、`thinking→review`、`responding→running`、`tool-use→runRight`、`permission-prompt→waiting`、`ask-user→waving`、`completed→jumping`、`error-interrupted→failed`。`runLeft` 仅表达桌面移动方向，Hopet 不从会话状态推导方向，故不映射。
+The Codex pet state mapping is fixed in `CodexPetStateMapping`: `idle→idle`, `thinking→review`, `responding→running`, `tool-use→runRight`, `permission-prompt→waiting`, `ask-user→waving`, `completed→jumping`, `error-interrupted→failed`. `runLeft` only expresses the direction of movement on the desktop; Hopet does not derive direction from session state, so it is not mapped.
 
-### 9.3 内置 Hopi 主题
+### 9.3 Built-in Hopi Theme
 
-不写盘，不读 manifest——`Sources/Hopet/Theme/DefaultTheme.swift` 硬编码构造 `ThemePackage`，每个 `PetState` 指向 `Resources/Themes/Hopi/seal-<state>/` 目录下的 PNG 帧序列。帧序列由 `scripts/build-pet-animation.py` 从 `DevDocs/assets/seal-<state>-spritesheet.png` 切出（详见 AGENTS.md §5.1）。
+Nothing is written to disk and no manifest is read — `Sources/Hopet/Theme/DefaultTheme.swift` constructs the `ThemePackage` in hard-coded form, with each `PetState` pointing to the PNG frame sequence under `Resources/Themes/Hopi/seal-<state>/`. The frame sequences are sliced from `DevDocs/assets/seal-<state>-spritesheet.png` by `scripts/build-pet-animation.py` (see AGENTS.md §5.1).
 
-### 9.4 未来计划（v0.3+）
+### 9.4 Future Plans (v0.3+)
 
-- `.hopettheme` zip 分发 + 解压安全校验（zip slip 防护：拒绝绝对路径 / `..` / symlink / 总体积上限 / staging UUID 目录 / realpath 二次校验）
-- 主题包内自带 chrome 配色 / glyphs override
-- 主题商店签名校验
+- `.hopettheme` zip distribution + safe extraction checks (zip slip protection: reject absolute paths / `..` / symlinks / total size cap / staging UUID directory / second realpath check)
+- Chrome color scheme / glyphs overrides bundled within theme packages
+- Signature verification for the theme store
 
-这些都不在当前 v0.1/v0.2 范围。
+None of these are in the current v0.1/v0.2 scope.
 
 ---
 
-## 10. 安全与隐私
+## 10. Security and Privacy
 
-### 10.1 沙盒
+### 10.1 Sandbox
 
-- v0.1 **不启用 App Sandbox**（需写入 `~/.claude/settings.json`、`~/.codex/config.toml`、创建 socket），以未公证的 ad-hoc 签名形态分发。
-- v0.2 考虑 Sandbox + User-Selected File Access；Hook 安装改为引导用户拖入配置文件。
+- v0.1 **does not enable the App Sandbox** (it needs to write `~/.claude/settings.json` and `~/.codex/config.toml` and create a socket), and is distributed un-notarized with an ad-hoc signature.
+- v0.2 considers Sandbox + User-Selected File Access; hook installation would change to guiding the user to drag in the config files.
 
-### 10.2 网络
+### 10.2 Network
 
-- v0.1 全离线：不发起任何出站网络请求。
-- v0.2 可选：检查更新（Sparkle）、主题商店（需用户显式开启）。
+- v0.1 is fully offline: it makes no outbound network requests.
+- v0.2 optional: update checks (Sparkle), theme store (requires explicit user opt-in).
 
-### 10.3 数据边界
+### 10.3 Data Boundaries
 
-#### 10.3.1 是否离开本机
+#### 10.3.1 Does it leave the machine?
 
-| 数据 | 是否离开本机 |
+| Data | Leaves the machine? |
 | --- | --- |
-| Session 元数据（sessionId / cwd / 时间戳） | 否 |
-| 用户 prompt 内容 | 否（仅存最近一条 256 字符摘要用于气泡 tooltip，可在偏好里关闭） |
-| 主题资源 | 否（v0.1 仅本地） |
-| 崩溃日志 | 否（v0.1 不上报；留本地 `~/.hopet/logs/`） |
+| Session metadata (sessionId / cwd / timestamps) | No |
+| User prompt content | No (only a 256-char summary of the latest prompt is kept for the bubble tooltip; can be disabled in preferences) |
+| Theme resources | No (local only in v0.1) |
+| Crash logs | No (not reported in v0.1; kept locally in `~/.hopet/logs/`) |
 
-#### 10.3.2 完整 payload 不落盘
+#### 10.3.2 Full payloads are never persisted
 
-Hook 输入的原始 JSON 可能包含**完整 prompt、tool_input、tool_response、文件路径、transcript path** 等敏感数据。Hopet 必须遵守以下硬规则：
+The raw JSON of hook input may contain sensitive data such as the **full prompt, tool_input, tool_response, file paths, transcript path**. Hopet must follow these hard rules:
 
-| 数据流 | 允许在内存处理？ | 允许写日志/state？ |
+| Data flow | Allowed to process in memory? | Allowed to write to logs/state? |
 | --- | --- | --- |
-| 完整 hook payload（stdin） | ✅ 临时 | ❌ |
-| `tool_input.command / file_path` 截断 256 字符 | ✅ | ⚠️ 仅在 debug 日志级别，且需用户在 Behavior 里显式开启 |
-| `tool_response` | ✅ 临时（仅用于刘海条文案） | ❌ |
-| `lastPromptSnippet` 256 字符 | ✅ | ✅ 写入 `state/sessions.json`，可在偏好里关闭 |
-| 完整 prompt | ✅ 临时（仅用于注入 session，v0.2） | ❌ |
+| Full hook payload (stdin) | ✅ Temporarily | ❌ |
+| `tool_input.command / file_path` truncated to 256 chars | ✅ | ⚠️ Only at debug log level, and only if the user explicitly enables it in Behavior |
+| `tool_response` | ✅ Temporarily (only for notch bar text) | ❌ |
+| `lastPromptSnippet` 256 chars | ✅ | ✅ Written to `state/sessions.json`; can be disabled in preferences |
+| Full prompt | ✅ Temporarily (only for injecting into the session, v0.2) | ❌ |
 
-**默认日志只记录**：`event_kind`、`sessionId` 的前 8 位短 id、`tool`、`timestamp`、错误类型、错误码。**不记录 message body**。
+**Default logs record only**: `event_kind`, the first 8 characters of `sessionId` as a short id, `tool`, `timestamp`, error type, error code. **Message bodies are not logged**.
 
-debug 日志（`advanced.logLevel = debug`）可记录截断后的 payload 字段子集；菜单栏需显示一个红色 debug 徽章提示用户当前正在记录敏感数据。
+Debug logs (`advanced.logLevel = debug`) may record a truncated subset of payload fields; the menu bar must show a red debug badge to warn the user that sensitive data is currently being recorded.
 
-### 10.4 权限
+### 10.4 Permissions
 
-- **Permission / AskUserQuestion 答题**：完全走 hook socket 同步回包通道，**不需要任何 macOS 权限**（不依赖 Accessibility / Automation）。
-- **Apple Events / Automation**：v0.1 不需要（不再调用 `open -a Terminal`）。
-- **通知**：横幅提醒需 User Notifications 授权（v0.x 未打包成 .app 时降级到 NSLog）。
-- **气泡里自由打字往 session 发消息：v0.1 不做**（详见 §12.5）。
+- **Permission / AskUserQuestion answers**: go entirely through the synchronous hook socket reply channel and **require no macOS permissions** (no dependency on Accessibility / Automation).
+- **Apple Events / Automation**: not needed in v0.1 (`open -a Terminal` is no longer invoked).
+- **Notifications**: banner alerts require User Notifications authorization (falls back to NSLog when v0.x is not packaged as a .app).
+- **Free typing in a bubble to send messages to a session: not done in v0.1** (see §12.5).
 
 ---
 
-## 11. 存储布局
+## 11. Storage Layout
 
 ```
 ~/.hopet/
-├── config.json                 # HopetConfig：version / appearance / activeThemeId / listeners
+├── config.json                 # HopetConfig: version / appearance / activeThemeId / listeners
 ├── themes/
-│   └── <user-theme-id>/        # 用户导入主题；内置 hopi.default 不写盘，运行时硬编码
+│   └── <user-theme-id>/        # user-imported theme; built-in hopi.default is not written to disk, hard-coded at runtime
 │       ├── manifest.json       # { schemaVersion, id, name, createdAt }
-│       └── {idle,thinking,...}.gif  # 8 个 PetState 各一个 GIF
+│       └── {idle,thinking,...}.gif  # one GIF for each of the 8 PetStates
 ├── bin/
-│   └── hopet-emit              # Swift CLI helper，所有 hook 都通过它发事件
+│   └── hopet-emit              # Swift CLI helper; every hook sends events through it
 ├── run/
-│   └── hopetd.sock             # IPC Unix socket（运行时）
-└── logs/                       # 滚动日志（HopetLog 落盘）
+│   └── hopetd.sock             # IPC Unix socket (runtime)
+└── logs/                       # rolling logs (persisted by HopetLog)
 ```
 
-- 内置 Hopi 主题不写盘——`DefaultTheme.swift` 直接构造 `ThemePackage`，资源走 `Bundle.module` 内的 `Resources/Themes/Hopi/`。`hopi.default` 在文件系统上不存在对应目录。
-- 没有 `bindings.json`——v0.x 起宠物全局唯一，主题也只有一个 `HopetConfig.activeThemeId` 全局值。
-- 没有 `state/sessions.json`——Session state 不落盘（见 §7.3）。
-- `logs/` 默认按日轮转；可在偏好中关闭或清空。
+- The built-in Hopi theme is not written to disk — `DefaultTheme.swift` constructs the `ThemePackage` directly, with resources from `Resources/Themes/Hopi/` inside `Bundle.module`. `hopi.default` has no corresponding directory on the file system.
+- There is no `bindings.json` — since v0.x the pet is globally unique, and the theme is a single global `HopetConfig.activeThemeId` value.
+- There is no `state/sessions.json` — Session state is not persisted (see §7.3).
+- `logs/` rotates daily by default; it can be disabled or cleared in preferences.
 
 ---
 
-## 12. 可扩展点
+## 12. Extension Points
 
-### 12.1 接入新的 AI 工具
+### 12.1 Integrating a New AI Tool
 
-1. 在 `AITool` 枚举增加 case（或使用 `.custom(identifier:)`）
-2. 在 `HopetHookKit` 下实现 `HookInstaller` 协议的子类型，描述配置文件路径与字段
-3. 在 settings.json / config.toml 中注册 `hopet-emit --tool <new-tool> --event <kind>`，无需写 shell 脚本（统一走 §8.4.1 的 helper）
-4. 在 `HopetPanel` 的 HookInstallerView 注册新工具
+1. Add a case to the `AITool` enum (or use `.custom(identifier:)`)
+2. Under `HopetHookKit`, implement a subtype of the `HookInstaller` protocol describing the config file path and fields
+3. Register `hopet-emit --tool <new-tool> --event <kind>` in settings.json / config.toml; no shell script is needed (everything goes through the helper in §8.4.1)
+4. Register the new tool in the HookInstallerView of `HopetPanel`
 
-整个过程无需修改 `HopetCore`，因为 Core 只关心 `StateEvent` 协议。
+The whole process requires no changes to `HopetCore`, because Core only cares about the `StateEvent` protocol.
 
-### 12.2 替换渲染器
+### 12.2 Replacing the Renderer
 
-`HopetPet` 的 `PetScene` 与 `AnimationController` 被封装在 `PetRenderer` 协议后：
+`HopetPet`'s `PetScene` and `AnimationController` are encapsulated behind the `PetRenderer` protocol:
 
 ```swift
 protocol PetRenderer {
@@ -951,136 +951,136 @@ protocol PetRenderer {
 }
 ```
 
-SpriteKit 实现为 `SpriteKitPetRenderer`，后续可新增 `Live2DPetRenderer`、`LottiePetRenderer`，主题 manifest 声明 `renderer` 字段即可动态选择。
+The SpriteKit implementation is `SpriteKitPetRenderer`; `Live2DPetRenderer` and `LottiePetRenderer` can be added later, and a theme manifest can declare a `renderer` field to select one dynamically.
 
-### 12.3 云同步预留
+### 12.3 Reserved for Cloud Sync
 
-- `bindings.json`、主题包均为自包含文件，v0.3 可简单地通过 iCloud Drive 或用户指定的同步目录做同步。
-- Session 状态不同步（属于运行时数据）。
+- `bindings.json` and theme packages are all self-contained files; in v0.3 they can simply be synced via iCloud Drive or a user-specified sync directory.
+- Session state is not synced (it is runtime data).
 
-### 12.4 会话气泡布局算法
+### 12.4 Session Bubble Layout Algorithm
 
-宠物全局唯一，气泡列**竖栈贴宠物头顶 + ScrollView 滚动**——不再环绕（环绕方案在屏幕边缘极易越界、Leader 弧线视觉指向无法 hit-test，且单只海豹周围摆 6+ 个气泡视觉拥挤）。实现在 `Sources/Hopet/Pet/PetStageView.swift`。
+The pet is globally unique, and the bubble column is a **vertical stack pinned above the pet's head + ScrollView** — no longer orbiting (the orbit layout easily went out of bounds at screen edges, the leader arc's visual pointer could not be hit-tested, and placing 6+ bubbles around a single seal was visually crowded). Implemented in `Sources/Hopet/Pet/PetStageView.swift`.
 
-**布局参数**（与代码常量对应）：
+**Layout parameters** (matching the code constants):
 
-| 参数 | 默认值 |
+| Parameter | Default |
 | --- | --- |
-| 默认卡片估算高度 `defaultBubbleHeight` | 76 pt |
-| Permission 卡片估算高度 | 260 pt |
-| Plan-approval 卡片估算高度 | 430 pt |
-| AskUserQuestion 卡片估算高度 | 390 pt |
-| 旧 fire-and-forget 问询卡 | 120 pt |
-| 默认场景同时可见 `maxVisibleBubbles` | 5（第 6 条起进入滚动） |
-| 气泡间距 `interBubbleSpacing` | 6 pt |
-| 气泡-宠物间距 `bubbleToPetGap` | 6 pt |
-| 宠物窗口高度 | `PetWindow.stageSize.height`（PetWindowController 内常量） |
+| Estimated default card height `defaultBubbleHeight` | 76 pt |
+| Estimated Permission card height | 260 pt |
+| Estimated plan-approval card height | 430 pt |
+| Estimated AskUserQuestion card height | 390 pt |
+| Old fire-and-forget question card | 120 pt |
+| Simultaneously visible in the default scenario `maxVisibleBubbles` | 5 (scrolling starts from the 6th) |
+| Bubble spacing `interBubbleSpacing` | 6 pt |
+| Bubble-to-pet gap `bubbleToPetGap` | 6 pt |
+| Pet window height | `PetWindow.stageSize.height` (constant in PetWindowController) |
 
-**排列规则**：
+**Arrangement rules**:
 
-1. 按 `Session.startedAt` 倒序排列：最新会话在列表头（最上方），最旧会话在末尾（紧贴宠物头顶）
-2. 视口高度 = `min(estimate, expandedBubbleAreaMaxHeight)`，其中 estimate 是按 `pendingKind` 加总每个气泡的估算高度
-3. 视口未满时所有气泡贴底显示，紧贴宠物头顶
-4. 视口超过 `defaultBubbleAreaMaxHeight`（约 5 张默认卡）后顶部溢出，由右侧 `PixelScrollThumb` 提示并往上滚查看
-5. pending 卡片（permission / plan-approval / askUser）出现时视口直接顶到 `expandedBubbleAreaMaxHeight`（宠物窗口可用空间），下一帧 GeometryReader 量到真实高度后回稳
+1. Sorted by `Session.startedAt` descending: the newest session is at the head of the list (top), the oldest at the end (directly above the pet's head)
+2. Viewport height = `min(estimate, expandedBubbleAreaMaxHeight)`, where estimate is the sum of each bubble's estimated height by `pendingKind`
+3. When the viewport is not full, all bubbles are bottom-aligned, directly above the pet's head
+4. Once the viewport exceeds `defaultBubbleAreaMaxHeight` (about 5 default cards), the top overflows; the `PixelScrollThumb` on the right indicates this and the user scrolls up to see more
+5. When a pending card (permission / plan-approval / askUser) appears, the viewport jumps straight to `expandedBubbleAreaMaxHeight` (the space available in the pet window), then settles once GeometryReader measures the real height on the next frame
 
-**Leader 高亮**：`PetInstance.drivenBySessionId` 对应的气泡 `isLeader = true`，由 `SessionBubbleView` 自行渲染（描边加粗 + 状态色），其它气泡使用普通描边。
+**Leader highlight**: the bubble corresponding to `PetInstance.drivenBySessionId` has `isLeader = true` and is rendered by `SessionBubbleView` itself (thicker border + state color); other bubbles use a normal border.
 
-**默认卡片**：标题（或 cwd 占位） + `lastAssistantMessage` 第二行 + 状态徽章 + `stateDurationPhrase`（"running 3s" / "5m ago"）。右上角始终有 ✕ 用于手动清掉僵尸气泡——真活会话被误关时下一次状态事件会冷启重建。
+**Default card**: title (or cwd placeholder) + `lastAssistantMessage` as the second line + state badge + `stateDurationPhrase` ("running 3s" / "5m ago"). The top-right corner always has a ✕ for manually clearing zombie bubbles — if a truly live session is closed by mistake, the next state event cold-rebuilds it.
 
-**Permission 触发时**：气泡自适应渲染为决策卡，显示工具名 + 命令/路径预览 + Allow / Deny / Ask（Ask 即"交给终端"，让 Claude 走自身 TUI 弹窗）。`ExitPlanMode` 工具走单独的 plan-approval 卡片，承载已 trim 的 plan markdown 与"自定义反馈"输入框（作为 deny 的 reason 回写）。决策通过挂起的 hook socket 同步回写。
+**When a Permission is triggered**: the bubble adaptively renders as a decision card, showing the tool name + command/path preview + Allow / Deny / Ask (Ask means "hand off to the terminal", letting Claude use its own TUI prompt). The `ExitPlanMode` tool uses a separate plan-approval card that carries the trimmed plan markdown and a "custom feedback" input field (written back as the deny reason). Decisions are written back synchronously through the pending hook socket.
 
-**AskUserQuestion 触发时**：气泡自适应渲染为答题卡，显示 Claude 的提问 + 选项按钮（来自 `tool_input.options`）+ 自定义文本框，多问题时分页填写、`multiSelect` 时维护勾选集合并在提交时拼接。最后一页提交时一次性回包 `{ behavior: "allow", updatedInput: { questions, answers } }`，Claude 直接拿到结果（不依赖 PTY 注入或终端自动化，跨所有宿主工作）。
+**When AskUserQuestion is triggered**: the bubble adaptively renders as an answer card, showing Claude's question + option buttons (from `tool_input.options`) + a custom text field; multiple questions are answered page by page, and with `multiSelect` a set of checked options is maintained and joined on submit. Submitting the last page replies once with `{ behavior: "allow", updatedInput: { questions, answers } }`, and Claude gets the result directly (no reliance on PTY injection or terminal automation; works across all hosts).
 
-### 12.5 关于"在气泡里自由输入消息"——v0.1 不做的功能
+### 12.5 About "free-form message input in bubbles" — a feature not done in v0.1
 
-宠物气泡**不提供**"在 idle session 上自由打字然后注入到 Claude/Codex"的入口。原因是 macOS 上没有干净通用的反向 stdin 注入路径：
+Pet bubbles **do not provide** an entry point for "typing freely on an idle session and injecting it into Claude/Codex". The reason is that macOS has no clean, general-purpose path for reverse stdin injection:
 
-| 候选方案 | 现状 |
+| Candidate approach | Status |
 | --- | --- |
-| TIOCSTI ioctl | macOS 11+ 限制 controlling tty，第三方进程 `errno=EACCES` |
-| AppleScript（iTerm2 `write text` / Apple Terminal `keystroke`） | 仅 iTerm / Apple Terminal 适用，VS Code / Cursor / Ghostty / Warp 等都没接口 |
-| CGEvent 全局键盘模拟 | 需 Accessibility 权限 + 把目标窗口切前台，对 IDE 多 pane 场景定位极脆弱、抢用户键盘焦点体验糟糕 |
-| 写 PTY slave 文件 | slave write 走输出方向，不进 stdin |
-| 拿到 IDE 扩展 spawn 的 claude 子进程 PTY master fd | 由 IDE 扩展进程持有，第三方进程不可访问 |
+| TIOCSTI ioctl | macOS 11+ restricts the controlling tty; third-party processes get `errno=EACCES` |
+| AppleScript (iTerm2 `write text` / Apple Terminal `keystroke`) | Only works for iTerm / Apple Terminal; VS Code / Cursor / Ghostty / Warp etc. have no interface |
+| CGEvent global keyboard simulation | Requires Accessibility permission + bringing the target window to the front; targeting is extremely fragile in multi-pane IDE setups, and stealing the user's keyboard focus is a terrible experience |
+| Writing to the PTY slave file | Slave writes go in the output direction and do not reach stdin |
+| Obtaining the PTY master fd of the claude child process spawned by an IDE extension | Held by the IDE extension process; not accessible to third-party processes |
 
-**唯一两条工程上能闭环的路径**，都要求改启动方式或加额外组件，超出 v0.1 范围：
+**The only two paths that can close the loop from an engineering standpoint** both require changing how the CLI is launched or adding extra components, which is beyond v0.1's scope:
 
-- **PTY wrapper（hopet-pty）**：用户用 `hopet-pty claude` 替代 `claude`，Hopet 自己持 PTY master fd，注入随便注入。需要 alias 进 shell rc。Cursor / VS Code 扩展自己 spawn 的 claude 子进程绕开 alias，**这条路径对 IDE 内置 Claude 扩展场景不适用**。
-- **配套 IDE 扩展**：写一个 Hopet 扩展，通过 `vscode.window.activeTerminal.sendText(...)` 注入。要求用户额外装组件，且要研究目标扩展是否暴露了"发消息到当前对话"的公开命令。
+- **PTY wrapper (hopet-pty)**: the user runs `hopet-pty claude` instead of `claude`; Hopet holds the PTY master fd itself and can inject freely. Requires an alias in the shell rc. Claude child processes spawned by Cursor / VS Code extensions bypass the alias, so **this path does not work for the IDE built-in Claude extension scenario**.
+- **Companion IDE extension**: write a Hopet extension that injects via `vscode.window.activeTerminal.sendText(...)`. Requires users to install an extra component, and requires investigating whether the target extension exposes a public "send message to the current conversation" command.
 
-两条都留待后续版本评估。v0.1 的边界明确：
+Both are left for evaluation in later versions. The v0.1 boundary is clear:
 
-- ✅ Permission Allow / Deny / 交给终端 — 走 hook socket，跨所有宿主
-- ✅ AskUserQuestion 结构化答题 — 走 hook socket + `updatedInput.answers`，跨所有宿主
-- ❌ 在已有 session 的气泡上自由打字注入消息（即本节讨论的功能）
-- ❌ 点击宠物本体 → 选目录 + 输入首条命令 → 启动新终端会话（与"自由输入"是同类问题：Hopet 无法持有新 session 的 stdin，最多只能复制命令到剪贴板让用户粘贴；这种"看似引导实则脱节"的体验已经从 v0.1 移除）
+- ✅ Permission Allow / Deny / hand off to terminal — via the hook socket, across all hosts
+- ✅ AskUserQuestion structured answers — via the hook socket + `updatedInput.answers`, across all hosts
+- ❌ Typing freely in an existing session's bubble to inject a message (the feature discussed in this section)
+- ❌ Clicking the pet itself → choose directory + enter the first command → launch a new terminal session (the same class of problem as "free input": Hopet cannot hold the new session's stdin and could at most copy the command to the clipboard for the user to paste; this "looks guided but is actually disconnected" experience has been removed from v0.1)
 
 ---
 
-## 13. 里程碑路线
+## 13. Milestone Roadmap
 
-> 范围与 §1.2 能力表一致；任何范围调整须同步改这两处。
+> Scope matches the capability table in §1.2; any scope change must update both places.
 
-### v0.1（MVP — 已完成）
+### v0.1 (MVP — completed)
 
-**Must-have**：
+**Must-have**:
 
-- [x] Core：SocketServer + FrameCodec + EventRouter + SessionRegistry + SessionStateMachine + PetAggregator + ThinkingTimer + CompletedDecayTimer
-- [x] `hopet-emit` Swift CLI helper：长度前缀 JSON 帧、白名单字段过滤、Codex `stop_hook_active` / `session_id` 兜底、Stop hook 从 transcript 抽 `assistant_message`
-- [x] Claude Code hooks：SessionStart / SessionEnd / UserPromptSubmit / Pre&PostToolUse（含 AskUserQuestion `--require` / `--exclude` 路由）/ PostToolUseFailure / PermissionRequest / Stop / StopFailure（权威清单见 [hooks-and-priority.md §1.1](./hooks-and-priority.md#11-实际订阅的-claude-code-hook)；不再注册 Notification）
-- [x] Codex CLI hooks：SessionStart / UserPromptSubmit / Pre&PostToolUse / PermissionRequest / Stop（写入 `~/.codex/hooks.json`，install 时清掉 `~/.codex/config.toml` 历史 `[notify]` 块）
-- [x] Codex VSCode / Cursor 插件状态监听：只读 `~/.codex/sessions/**/rollout-*.jsonl`，仅展示非阻塞生命周期；插件权限审批不接管
-- [x] 内置 Hopi 主题（8 种状态动画 21 或 28 帧；`scripts/build-pet-animation.py` 切 sprite sheet）
-- [x] PetInstance 全局唯一 + SwiftUI 帧动画 + 聚合状态切换
-- [x] SessionBubble 渲染：**竖栈贴宠物头顶 + ScrollView 滚动**、cwd / title / state / stateDurationPhrase、leader 高亮、Permission / AskUser / ExitPlanMode 自动展开
-- [x] NotchWindow 三态 + 无刘海机型降级顶条（`notch.fallbackBarEnabled`）
-- [x] **PermissionRequest 气泡决策**：Allow / Deny / Ask（hook socket 同步回包）
-- [x] **AskUserQuestion 气泡答题**：选项按钮 + 自定义文本 + multiSelect 集合（hook 回包带 `updatedInput.answers`）
-- [x] **ExitPlanMode 气泡 plan-approval**：plan markdown 展示 + Approve / 继续规划（自定义反馈作为 deny reason）
-- [x] 偏好面板 8 Tab：Overview / Themes / Appearance / Bindings / Hooks / Behavior / Notifs / About
-- [x] HopetConfig 持久化（version / appearance / activeThemeId / listeners）
-- [x] 用户主题导入（manifest.json + 8 个 GIF；支持文件夹 / `.zip` 自动扫描）
-- [x] 像素风视觉系统（PixelChrome / PixelPalette / PixelTabBar / PixelToggle / PixelSegmentedControl / PixelDropSlot / PixelScrollThumb / PixelGridBackground）
-- [x] Hook 一键安装 / 卸载 + HookDoctor
-- [x] Listener 软静音 toggle（hooks 不动文件，仅在 EventRouter 静默丢事件）
+- [x] Core: SocketServer + FrameCodec + EventRouter + SessionRegistry + SessionStateMachine + PetAggregator + ThinkingTimer + CompletedDecayTimer
+- [x] `hopet-emit` Swift CLI helper: length-prefixed JSON frames, allowlist field filtering, Codex `stop_hook_active` / `session_id` fallback, Stop hook extracts `assistant_message` from the transcript
+- [x] Claude Code hooks: SessionStart / SessionEnd / UserPromptSubmit / Pre&PostToolUse (including AskUserQuestion `--require` / `--exclude` routing) / PostToolUseFailure / PermissionRequest / Stop / StopFailure (authoritative list in [hooks-and-priority.md §1.1](./hooks-and-priority.md#11-subscribed-claude-code-hooks); Notification is no longer registered)
+- [x] Codex CLI hooks: SessionStart / UserPromptSubmit / Pre&PostToolUse / PermissionRequest / Stop (written to `~/.codex/hooks.json`; install clears the legacy `[notify]` block from `~/.codex/config.toml`)
+- [x] Codex VSCode / Cursor extension state watching: read-only `~/.codex/sessions/**/rollout-*.jsonl`, shows only the non-blocking lifecycle; extension permission approvals are not taken over
+- [x] Built-in Hopi theme (8 state animations with 21 or 28 frames; sprite sheets sliced by `scripts/build-pet-animation.py`)
+- [x] Single global PetInstance + SwiftUI frame animation + aggregated state switching
+- [x] SessionBubble rendering: **vertical stack pinned above the pet's head + ScrollView**, cwd / title / state / stateDurationPhrase, leader highlight, automatic expansion for Permission / AskUser / ExitPlanMode
+- [x] NotchWindow three states + fallback top bar on models without a notch (`notch.fallbackBarEnabled`)
+- [x] **PermissionRequest bubble decisions**: Allow / Deny / Ask (synchronous reply over the hook socket)
+- [x] **AskUserQuestion bubble answers**: option buttons + custom text + multiSelect set (hook reply carries `updatedInput.answers`)
+- [x] **ExitPlanMode bubble plan-approval**: plan markdown display + Approve / keep planning (custom feedback as the deny reason)
+- [x] Preferences panel with 8 tabs: Overview / Themes / Appearance / Bindings / Hooks / Behavior / Notifs / About
+- [x] HopetConfig persistence (version / appearance / activeThemeId / listeners)
+- [x] User theme import (manifest.json + 8 GIFs; supports automatic scanning of folders / `.zip`)
+- [x] Pixel-art visual system (PixelChrome / PixelPalette / PixelTabBar / PixelToggle / PixelSegmentedControl / PixelDropSlot / PixelScrollThumb / PixelGridBackground)
+- [x] One-click hook install / uninstall + HookDoctor
+- [x] Listener soft-mute toggle (hook files untouched; events are silently dropped in EventRouter)
 
-**v0.1 暂未交付（不阻塞 release，但记录）**：
+**Not yet delivered in v0.1 (does not block release, but recorded)**:
 
-- ⛔ Onboarding 向导（features.md §8.1 规划，未实现）
-- ⛔ 通知中心横幅（NotificationsTab 当前只有 Toggle 占位，未真正注册 UserNotifications）
-- ⛔ 快捷键录制 / 全局快捷键（features.md §7）
-- ⛔ App 重启时 Session 恢复（已明确放弃，见 §7.3）
+- ⛔ Onboarding wizard (planned in features.md §8.1, not implemented)
+- ⛔ Notification Center banners (NotificationsTab currently only has a placeholder toggle; UserNotifications is not actually registered)
+- ⛔ Shortcut recording / global shortcuts (features.md §7)
+- ⛔ Session recovery on app restart (explicitly abandoned, see §7.3)
 
-**Explicit out（架构上明确不做）**：
+**Explicit out (architecturally ruled out)**:
 
-- ⛔ **气泡里自由打字往已有 session 注入消息**（详见 §12.5；macOS 无干净通用注入路径，需 PTY wrapper 或 IDE 扩展）
-- ⛔ MCP `Elicitation` / `ElicitationResult` 路由（v0.2 评估）
-- ⛔ `.hopettheme` zip 分发（v0.3+）
-- ⛔ Sparkle 自动更新（v0.2+）
-- ⛔ `hopet` CLI 伴侣（v0.2+）
-- ⛔ `error-interrupted` 状态的有效事件源（保留枚举值；`PostToolUseFailure` 太常态，已停用对应转换，见 §7.1 注）
+- ⛔ **Typing freely in a bubble to inject messages into an existing session** (see §12.5; macOS has no clean, general-purpose injection path; would need a PTY wrapper or an IDE extension)
+- ⛔ MCP `Elicitation` / `ElicitationResult` routing (to be evaluated in v0.2)
+- ⛔ `.hopettheme` zip distribution (v0.3+)
+- ⛔ Sparkle auto-update (v0.2+)
+- ⛔ `hopet` CLI companion (v0.2+)
+- ⛔ A working event source for the `error-interrupted` state (enum value kept; `PostToolUseFailure` is too routine, so the corresponding transition is disabled, see the note in §7.1)
 
-### v0.2（增强）
+### v0.2 (enhancements)
 
-- [ ] MCP `Elicitation` / `ElicitationResult` 路由到 ask_user / ask_user_resolved
-- [ ] 评估"气泡注入消息到已有 session"两条候选路径（PTY wrapper / IDE 扩展），择一落地
-- [ ] 通知中心横幅真正联通（Permission / AskUser / Completed / Error 分类）
-- [ ] Onboarding 向导 + 权限引导
-- [ ] `hopet` CLI 伴侣（doctor / theme / send）
-- [ ] Sparkle 2 + EdDSA 签名
+- [ ] Route MCP `Elicitation` / `ElicitationResult` to ask_user / ask_user_resolved
+- [ ] Evaluate the two candidate paths for "injecting messages from bubbles into an existing session" (PTY wrapper / IDE extension) and ship one
+- [ ] Actually wire up Notification Center banners (Permission / AskUser / Completed / Error categories)
+- [ ] Onboarding wizard + permission guidance
+- [ ] `hopet` CLI companion (doctor / theme / send)
+- [ ] Sparkle 2 + EdDSA signing
 
-### v0.3（打磨）
+### v0.3 (polish)
 
-- [ ] `.hopettheme` zip 分发 + 解压安全校验（见 §9.4）
-- [ ] 主题制作指南 + 示例工程
-- [ ] 用户自定义状态 → 动画映射（偏好里编辑）
-- [ ] 声音反馈（完成 / 权限请求）
-- [ ] iCloud Drive 配置同步（可选）
-- [ ] 考虑 App Sandbox 化
+- [ ] `.hopettheme` zip distribution + safe extraction checks (see §9.4)
+- [ ] Theme creation guide + sample project
+- [ ] User-defined state → animation mapping (edited in preferences)
+- [ ] Sound feedback (completion / permission request)
+- [ ] iCloud Drive config sync (optional)
+- [ ] Consider adopting the App Sandbox
 
 ---
 
-## 文档关联
+## Related Documents
 
-- 本文档聚焦"如何构建"；面向用户的"做了什么"请见 [features.md](./features.md)。
+- This document focuses on "how it is built"; for the user-facing "what it does", see [features.md](./features.md).

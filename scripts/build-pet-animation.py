@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""把一张规则等距 sprite sheet 切成逐帧 PNG，并出一张透明背景 GIF 预览。
+"""Slice a regular, evenly spaced sprite sheet into per-frame PNGs and render a transparent-background GIF preview.
 
-用法
+Usage
     scripts/build-pet-animation.py <state> [sheet-path] [--fps N]
 
-约定（与项目其他 PetState 动画保持一致；不规则源图请先在 GIMP / 设计工具里规整后再喂进来）
-    - sprite sheet 必须 transparent PNG，cols=7，cell=320×240，整图 = (2240, rows×240)
-    - rows ∈ {3, 4} 由图高自动推断（21 帧 / 28 帧）
-    - 输出帧目录: Sources/Hopet/Resources/Themes/Hopi/seal-<state>/{00..NN}.png
-    - 输出 GIF:   DevDocs/assets/seal-<state>.gif
-    - state 既是 PetState 标识，也直接拼到资源/GIF 路径里 —— 不做 enum 校验，
-      新增主题 / 实验状态时直接传任意 slug 也能跑。
+Conventions (consistent with the project's other PetState animations; clean up irregular source art in GIMP / a design tool before feeding it in)
+    - the sprite sheet must be a transparent PNG, cols=7, cell=320×240, full image = (2240, rows×240)
+    - rows ∈ {3, 4} is inferred from the image height (21 / 28 frames)
+    - output frame directory: Sources/Hopet/Resources/Themes/Hopi/seal-<state>/{00..NN}.png
+    - output GIF:             DevDocs/assets/seal-<state>.gif
+    - state is both the PetState identifier and part of the resource/GIF paths -- no enum validation,
+      so any slug works when adding a new theme / experimental state.
 """
 
 from __future__ import annotations
@@ -30,11 +30,11 @@ ASSET_DIR = ROOT / "DevDocs/assets"
 
 COLS = 7
 CELL_W, CELL_H = 320, 240
-SENTINEL = (255, 0, 255)  # magenta；GIF 1-bit alpha 用的"透明色"哨兵
+SENTINEL = (255, 0, 255)  # magenta; "transparent color" sentinel for GIF 1-bit alpha
 
-# 与 Sources/Hopet/Theme/DefaultTheme.swift hopiAnimations() 的 suffix 字典保持一致。
-# 批量出 GIF 时按这里的 slug 精确遍历，而非 glob Resources/Themes/Hopi/seal-*：
-# 一旦未来出现未挂载到 PetState 的孤儿目录，硬列清单可以避免误生成残留 GIF。
+# Keep in sync with the suffix dictionary in hopiAnimations() in Sources/Hopet/Theme/DefaultTheme.swift.
+# Batch GIF generation iterates exactly over these slugs instead of globbing Resources/Themes/Hopi/seal-*:
+# should an orphan directory not mapped to any PetState appear, the explicit list avoids generating stale GIFs.
 HOPI_STATE_SLUGS = [
     "idle",
     "thinking",
@@ -48,9 +48,9 @@ HOPI_STATE_SLUGS = [
 
 
 def _scale_centered(frame: Image.Image, scale: float) -> Image.Image:
-    """把整帧等比缩放后居中放回 320×240 透明画布，画框尺寸保持不变。
-    用 LANCZOS 重采样：seal-* sprite 已带柔边反走样，NEAREST 在非整数倍缩放下
-    像素分布会不均匀。"""
+    """Scale the whole frame proportionally and center it on a 320×240 transparent canvas; the frame size stays unchanged.
+    Uses LANCZOS resampling: seal-* sprites already have soft anti-aliased edges, and NEAREST
+    distributes pixels unevenly at non-integer scale factors."""
     W, H = frame.size
     new_w = max(1, int(round(W * scale)))
     new_h = max(1, int(round(H * scale)))
@@ -108,7 +108,7 @@ def build_gif(frames: list[Image.Image], gif_path: Path, fps: float) -> None:
     W, H = frames[0].size
 
     def composite_with_sentinel(fr: Image.Image) -> Image.Image:
-        # GIF 只支持 1-bit alpha：alpha≥128 视为不透明，<128 涂成 sentinel。
+        # GIF only supports 1-bit alpha: alpha >= 128 is treated as opaque, < 128 is painted with the sentinel.
         a = fr.split()[3].point(lambda x: 255 if x >= 128 else 0)
         rgb = fr.convert("RGB")
         bg = Image.new("RGB", fr.size, SENTINEL)
@@ -116,13 +116,13 @@ def build_gif(frames: list[Image.Image], gif_path: Path, fps: float) -> None:
 
     masked = [composite_with_sentinel(f) for f in frames]
 
-    # 全帧拼成纵向 mosaic 共享一个调色板，避免帧间调色板抖动。
+    # Stack all frames into a vertical mosaic sharing one palette to avoid palette flicker between frames.
     mosaic = Image.new("RGB", (W, H * len(masked)), SENTINEL)
     for i, m in enumerate(masked):
         mosaic.paste(m, (0, i * H))
     pal_img = mosaic.quantize(colors=255, method=Image.MEDIANCUT, dither=Image.NONE)
 
-    # 找 sentinel 在 palette 里最近的 index 当作 transparency。
+    # Use the palette index closest to the sentinel as the transparency index.
     pal = pal_img.getpalette()
     sentinel_idx, best = 0, float("inf")
     for i in range(len(pal) // 3):
@@ -148,8 +148,8 @@ def build_gif(frames: list[Image.Image], gif_path: Path, fps: float) -> None:
 
 
 def rebuild_all_gifs(out_dir: Path, fps: float) -> None:
-    """从 Resources/Themes/Hopi/seal-<slug>/ 现有 PNG 帧目录批量生成 GIF。
-    跳过 sprite slicing —— 各状态的 PNG 帧（含 --scale 后处理结果）就是 GIF 的素材。"""
+    """Batch-generate GIFs from the existing PNG frame directories in Resources/Themes/Hopi/seal-<slug>/.
+    Skips sprite slicing -- each state's PNG frames (including --scale post-processing) are the GIF source."""
     out_dir.mkdir(parents=True, exist_ok=True)
     for slug in HOPI_STATE_SLUGS:
         frame_dir = THEME_DIR / f"seal-{slug}"
@@ -171,14 +171,14 @@ def main() -> None:
         "--scale",
         type=float,
         default=1.0,
-        help="等比缩放每帧内容，画框 320×240 保持不变、四周透明；用于让"
-        " sprite 本体偏大的状态（如 seal-responding）跟其他状态视觉对齐。",
+        help="scale each frame's content proportionally, keeping the 320×240 frame with transparent padding;"
+        " used to visually align states whose sprite is oversized (e.g. seal-responding) with the others",
     )
     ap.add_argument(
         "--rebuild-gifs",
         metavar="OUT_DIR",
-        help="跳过 sprite 切片，直接把 Hopi 主题已挂载的全部 PetState 对应的 PNG 帧"
-        "目录批量打包为透明背景 GIF 到 OUT_DIR；用于一次性导出当前主题预览。",
+        help="skip sprite slicing and batch-pack the PNG frame directories of every PetState mapped in the"
+        " Hopi theme into transparent-background GIFs in OUT_DIR; used for a one-off export of the current theme preview",
     )
     args = ap.parse_args()
 

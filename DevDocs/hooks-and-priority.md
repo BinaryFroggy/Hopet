@@ -1,54 +1,54 @@
-# Hopet Hooks 映射与状态优先级 v0.1
+# Hopet Hook Mapping and State Priority v0.1
 
-> 版本：0.1（初版）
-> 最后更新：2026-04-26
-> 数据源：[Claude Code Hooks 官方文档](https://code.claude.com/docs/en/hooks)（2026-04-26 抓取）
+> Version: 0.1 (initial draft)
+> Last updated: 2026-04-26
+> Data source: [Claude Code Hooks official documentation](https://code.claude.com/docs/en/hooks) (fetched 2026-04-26)
 
-本文件是 [architecture.md](./architecture.md) §7（状态机）与 §8（IPC 协议）的扩展附录，集中说明：
+This file is an extended appendix to [architecture.md](./architecture.md) §7 (state machine) and §8 (IPC protocol), and covers in one place:
 
-1. Claude Code 全部 hook 事件的清单与语义
-2. Hopet 对每个 hook 的处理策略（订阅 / 忽略 / 路由到何种 `EventKind`）
-3. `PetState` 的优先级排序（用于多会话 → 单宠物的状态聚合）
-4. 状态聚合算法的具体规则与边界情况
+1. The full list of Claude Code hook events and their semantics
+2. Hopet's handling strategy for each hook (subscribe / ignore / which `EventKind` it routes to)
+3. The priority ordering of `PetState` (used to aggregate multiple sessions → single pet state)
+4. The concrete rules and edge cases of the state aggregation algorithm
 
 ---
 
-## 1. Claude Code Hook 全集
+## 1. Complete Set of Claude Code Hooks
 
-下表对照官方文档列出 Claude Code 当前公布的所有 hook，并标记 Hopet v0.1 / v0.2 的处理策略。
+The table below lists every hook Claude Code currently publishes, per the official docs, and marks Hopet's v0.1 / v0.2 handling strategy.
 
-| # | Hook 名称 | 触发时机 | 关键 stdin 字段 | 是否阻塞能力 | Hopet v0.1 |
+| # | Hook name | When it fires | Key stdin fields | Can block? | Hopet v0.1 |
 | -- | --- | --- | --- | --- | --- |
-| 1 | `SessionStart` | Session 开始或恢复 | `source` (startup/resume/clear/compact)、`model` | 否 | ✅ 注册 → `session_start` |
-| 2 | `SessionEnd` | Session 终止 | `reason` (clear/resume/logout/prompt_input_exit/...) | 否 | ✅ 注册 → `session_end`（淘汰对应气泡） |
-| 3 | `UserPromptSubmit` | 用户提交 prompt | `prompt` 文本 | ✅ 可阻塞 | ✅ 注册 → `user_prompt`（不阻塞，仅观测） |
-| 4 | `UserPromptExpansion` | 斜杠命令展开 | `command_name`、`expansion_type`、`command_args` | ✅ | ⛔ v0.1 不订阅 |
-| 5 | `PreToolUse` | 工具调用前 | `tool_name`、`tool_input`、`tool_use_id` | ✅ allow/deny/ask/defer | ✅ 注册（路由 AskUserQuestion → `ask_user`，其它 → `pre_tool_use`） |
-| 6 | `PermissionRequest` | 权限对话框出现 | `tool_name`、`tool_input`、`permission_suggestions` | ✅ allow/deny | ✅ 注册 → `permission_ask` |
-| 7 | `PermissionDenied` | auto 模式自动拒绝 | `tool_name`、`tool_input` | 否 | ⛔ v0.1 不订阅（v0.2 可考虑作为单独动画） |
-| 8 | `PostToolUse` | 工具成功 | `tool_name`、`tool_input`、`tool_response`、`duration_ms` | ✅ block/feedback | ✅ 注册（路由 AskUserQuestion → `ask_user_resolved`，其它 → `post_tool_use`） |
-| 9 | `PostToolUseFailure` | 工具失败 | `tool_name`、`tool_input`、`error`、`is_interrupt`、`duration_ms` | 否 | ✅ 注册 → `error`（携带 `is_interrupt` 区分用户中断 vs 异常） |
-| 10 | `PostToolBatch` | 一批并行工具完成 | (batch metadata) | ✅ | ⛔ v0.1 不订阅 |
-| 11 | `Notification` | 通知发送 | `notification_type` | 否 | ⛔ 不订阅。早期作为 `PermissionRequest` 的兼容回退路径，但在实际 Claude 版本里两条 hook 会同步并发触发，导致同一权限事件双发；改为只信 `PermissionRequest`，缺它则降级为无气泡。 |
-| 12 | `SubagentStart` | Subagent 启动 | `agent_type` | 否 | ⛔ v0.1 不订阅（聚合到主 session 的 toolUse） |
-| 13 | `SubagentStop` | Subagent 完成 | `agent_type` | ✅ | ⛔ v0.1 不订阅 |
-| 14 | `TaskCreated` | TaskCreate 创建 task | (task metadata) | ✅ | ⛔ v0.1 不订阅 |
-| 15 | `TaskCompleted` | task 标记完成 | (task metadata) | ✅ | ⛔ v0.1 不订阅 |
-| 16 | `Stop` | Claude 完成回复 | `transcript_path`（必有）；部分版本带 `assistant_message` 字段 | ✅ | ✅ 注册 → `stop`，hopet-emit 从 `transcript_path` 反向扫描，遇到本轮 user prompt 即停止（避免取到上一轮残留的 end_turn），只接受位于其后的 `stop_reason=="end_turn"` assistant text；同时跳过中间 `tool_use` turn 的过渡文本。end_turn 行尚未 flush 时用 `DispatchSource` 监听 transcript write/extend，事件即重读，5s 超时兜底（hook fire-and-forget，不阻塞 Claude）。截断 120 字符后随 payload 上行（字段名 `assistant_message`）。EventRouter 写入 `Session.lastAssistantMessage`，供默认气泡第二行展示；下一次 `UserPromptSubmit` 清空 |
-| 17 | `StopFailure` | turn 因 API 错误终止 | `error_type` (rate_limit/auth_failed/billing_error/...) | 否 | ✅ 注册 → `error`（携带 error_type） |
-| 18 | `TeammateIdle` | Agent team 队友 idle | (team metadata) | ✅ | ⛔ v0.1 不订阅 |
-| 19 | `InstructionsLoaded` | CLAUDE.md / .claude/rules/*.md 加载 | `file_path`、`load_reason`、`memory_type` | 否 | ⛔ 不订阅 |
-| 20 | `ConfigChange` | 配置文件变化 | `source` (user_settings/project_settings/...) | ✅（除 policy） | ⛔ 不订阅 |
-| 21 | `CwdChanged` | 工作目录变化 | (directory info) | 否 | ⚠️ v0.1 不订阅；v0.2 可用于更新气泡显示 |
-| 22 | `FileChanged` | 监视的文件变化 | `file_path` | 否 | ⛔ 不订阅 |
-| 23 | `WorktreeCreate` | 创建 worktree | (worktree metadata) | ✅（任意非零退出阻塞） | ⛔ 不订阅 |
-| 24 | `WorktreeRemove` | 移除 worktree | (worktree metadata) | 否 | ⛔ 不订阅 |
-| 25 | `PreCompact` | 上下文压缩前 | `trigger` (manual/auto) | ✅ | ⛔ v0.1 不订阅（v0.2 可考虑作为短暂"整理中"动画） |
-| 26 | `PostCompact` | 压缩完成 | (compaction metadata) | 否 | ⛔ 不订阅 |
-| 27 | `Elicitation` | MCP server 请求用户输入 | `server` 名称 | ✅ accept/decline/cancel | ⚠️ v0.1 不订阅（路由仅含 AskUserQuestion）；v0.2 同样路由到 `ask_user` |
-| 28 | `ElicitationResult` | 用户响应 MCP elicitation | `server`、`content` | ✅ override/block | ⚠️ v0.1 不订阅；v0.2 路由到 `ask_user_resolved` |
+| 1 | `SessionStart` | Session starts or resumes | `source` (startup/resume/clear/compact), `model` | No | ✅ registered → `session_start` |
+| 2 | `SessionEnd` | Session terminates | `reason` (clear/resume/logout/prompt_input_exit/...) | No | ✅ registered → `session_end` (evicts the corresponding bubble) |
+| 3 | `UserPromptSubmit` | User submits a prompt | `prompt` text | ✅ can block | ✅ registered → `user_prompt` (does not block, observe only) |
+| 4 | `UserPromptExpansion` | Slash command expansion | `command_name`, `expansion_type`, `command_args` | ✅ | ⛔ not subscribed in v0.1 |
+| 5 | `PreToolUse` | Before a tool call | `tool_name`, `tool_input`, `tool_use_id` | ✅ allow/deny/ask/defer | ✅ registered (routes AskUserQuestion → `ask_user`, others → `pre_tool_use`) |
+| 6 | `PermissionRequest` | Permission dialog appears | `tool_name`, `tool_input`, `permission_suggestions` | ✅ allow/deny | ✅ registered → `permission_ask` |
+| 7 | `PermissionDenied` | Auto-denied in auto mode | `tool_name`, `tool_input` | No | ⛔ not subscribed in v0.1 (v0.2 may consider a separate animation) |
+| 8 | `PostToolUse` | Tool succeeded | `tool_name`, `tool_input`, `tool_response`, `duration_ms` | ✅ block/feedback | ✅ registered (routes AskUserQuestion → `ask_user_resolved`, others → `post_tool_use`) |
+| 9 | `PostToolUseFailure` | Tool failed | `tool_name`, `tool_input`, `error`, `is_interrupt`, `duration_ms` | No | ✅ registered → `error` (carries `is_interrupt` to distinguish user interruption vs. failure) |
+| 10 | `PostToolBatch` | A batch of parallel tools completed | (batch metadata) | ✅ | ⛔ not subscribed in v0.1 |
+| 11 | `Notification` | A notification is sent | `notification_type` | No | ⛔ not subscribed. Formerly used as a compatibility fallback for `PermissionRequest`, but in actual Claude versions both hooks fire concurrently, delivering the same permission event twice; now only `PermissionRequest` is trusted, and without it we degrade to no bubble. |
+| 12 | `SubagentStart` | Subagent starts | `agent_type` | No | ⛔ not subscribed in v0.1 (aggregated into the main session's toolUse) |
+| 13 | `SubagentStop` | Subagent finishes | `agent_type` | ✅ | ⛔ not subscribed in v0.1 |
+| 14 | `TaskCreated` | TaskCreate creates a task | (task metadata) | ✅ | ⛔ not subscribed in v0.1 |
+| 15 | `TaskCompleted` | Task marked complete | (task metadata) | ✅ | ⛔ not subscribed in v0.1 |
+| 16 | `Stop` | Claude finishes its reply | `transcript_path` (always present); some versions include an `assistant_message` field | ✅ | ✅ registered → `stop`. hopet-emit scans `transcript_path` backward and stops when it reaches this turn's user prompt (to avoid picking up a leftover end_turn from the previous turn), accepting only `stop_reason=="end_turn"` assistant text that comes after it; it also skips transitional text from intermediate `tool_use` turns. If the end_turn line has not been flushed yet, it uses `DispatchSource` to watch transcript write/extend and rereads on each event, with a 5s timeout fallback (the hook is fire-and-forget and does not block Claude). The text is truncated to 120 characters and sent upstream with the payload (field name `assistant_message`). EventRouter writes it to `Session.lastAssistantMessage` for display on the second line of the default bubble; it is cleared by the next `UserPromptSubmit` |
+| 17 | `StopFailure` | Turn terminated by an API error | `error_type` (rate_limit/auth_failed/billing_error/...) | No | ✅ registered → `error` (carries error_type) |
+| 18 | `TeammateIdle` | Agent team teammate goes idle | (team metadata) | ✅ | ⛔ not subscribed in v0.1 |
+| 19 | `InstructionsLoaded` | CLAUDE.md / .claude/rules/*.md loaded | `file_path`, `load_reason`, `memory_type` | No | ⛔ not subscribed |
+| 20 | `ConfigChange` | Config file changed | `source` (user_settings/project_settings/...) | ✅ (except policy) | ⛔ not subscribed |
+| 21 | `CwdChanged` | Working directory changed | (directory info) | No | ⚠️ not subscribed in v0.1; v0.2 could use it to update the bubble display |
+| 22 | `FileChanged` | A watched file changed | `file_path` | No | ⛔ not subscribed |
+| 23 | `WorktreeCreate` | Worktree created | (worktree metadata) | ✅ (any non-zero exit blocks) | ⛔ not subscribed |
+| 24 | `WorktreeRemove` | Worktree removed | (worktree metadata) | No | ⛔ not subscribed |
+| 25 | `PreCompact` | Before context compaction | `trigger` (manual/auto) | ✅ | ⛔ not subscribed in v0.1 (v0.2 may consider a brief "tidying up" animation) |
+| 26 | `PostCompact` | Compaction finished | (compaction metadata) | No | ⛔ not subscribed |
+| 27 | `Elicitation` | MCP server requests user input | `server` name | ✅ accept/decline/cancel | ⚠️ not subscribed in v0.1 (routing only covers AskUserQuestion); v0.2 will also route to `ask_user` |
+| 28 | `ElicitationResult` | User responds to an MCP elicitation | `server`, `content` | ✅ override/block | ⚠️ not subscribed in v0.1; v0.2 routes to `ask_user_resolved` |
 
-### 1.1 实际订阅的 Claude Code hook
+### 1.1 Subscribed Claude Code Hooks
 
 ```
 SessionStart → session_start
@@ -62,15 +62,15 @@ Stop → stop
 StopFailure → error
 ```
 
-> 权威源：`Sources/Hopet/HookKit/HookScriptTemplates.swift` 的 `claudeHooks(emitPath:)`。
+> Authoritative source: `claudeHooks(emitPath:)` in `Sources/Hopet/HookKit/HookScriptTemplates.swift`.
 >
-> 注 1：早期版本同时注册 `Notification --require notification_type=permission_prompt` 作为 `PermissionRequest` 的兼容回退；实测会与 `PermissionRequest` 同步并发触发，把同一次权限请求双发，所以彻底移除。
+> Note 1: Earlier versions also registered `Notification --require notification_type=permission_prompt` as a compatibility fallback for `PermissionRequest`; in practice it fired concurrently with `PermissionRequest`, delivering the same permission request twice, so it was removed entirely.
 >
-> 注 2：`error` 事件**不再切换** `PetState`。`PostToolUseFailure` 在 Claude 实际使用中包含 `grep`/`head` 等命令的非零退出，发得过于频繁，每次都把海豹切到 `error-interrupted` 会让用户误以为会话异常。代码把 `error` 改为只触发 `cancelPending`（清掉挂起的权限/答题气泡）但保留当前 `PetState` 不变（见 `SessionStateMachine.swift` 的注释）。`errorInterrupted` 状态值仍保留，等未来出现真正的"会话级错误"事件源再启用。
+> Note 2: `error` events **no longer change** `PetState`. In real Claude usage, `PostToolUseFailure` includes non-zero exits from commands like `grep`/`head` and fires far too often; switching the seal to `error-interrupted` every time would make users think the session had failed. The code now makes `error` only trigger `cancelPending` (clearing any pending permission/answer bubble) while leaving the current `PetState` unchanged (see the comments in `SessionStateMachine.swift`). The `errorInterrupted` state value is kept, to be re-enabled once a real "session-level error" event source appears.
 
-### 1.2 Codex CLI 实际订阅的 6 个 hook（v0.2+）
+### 1.2 Codex CLI: The 6 Subscribed Hooks (v0.2+)
 
-Codex CLI 0.129.0-alpha 起公开了与 Claude 几乎一致的细粒度生命周期 hook 体系（启用方式：`~/.codex/config.toml` 设 `[features] codex_hooks = true`，配置文件 `~/.codex/hooks.json`，结构与 Claude `hooks` 字典同形）。Hopet v0.2 起直接接入这套 hook，取代 v0.1 仅有的 `[notify]` 完成通知。
+Starting with Codex CLI 0.129.0-alpha, Codex exposes a fine-grained lifecycle hook system nearly identical to Claude's (enable it with `[features] codex_hooks = true` in `~/.codex/config.toml`; config file `~/.codex/hooks.json`, with the same shape as Claude's `hooks` dictionary). Starting with v0.2, Hopet hooks into this system directly, replacing the `[notify]` completion notification that was all v0.1 had.
 
 ```
 SessionStart → session_start
@@ -81,91 +81,91 @@ PermissionRequest → permission_ask
 Stop → stop
 ```
 
-Codex 当前**不暴露**这些 Claude 有的事件，因此 Hopet 不订阅、靠 IPC 端的其它路径兜底：
+Codex currently **does not expose** these events that Claude has, so Hopet does not subscribe to them and relies on other paths on the IPC side as a fallback:
 
-- `SessionEnd` — 用架构 §7.3 的"60 分钟无事件回收"路径替代
-- `AskUserQuestion` — Codex 没有这个内置 tool；问询场景由 `PermissionRequest` 承载
-- `PostToolUseFailure` / `StopFailure` — Codex 不分流错误事件
-- `Notification` / `Compact` / `Subagent*` / `Task*` — Codex 不发
+- `SessionEnd` — replaced by the "reclaim after 60 minutes with no events" path in architecture §7.3
+- `AskUserQuestion` — Codex has no such built-in tool; question scenarios are carried by `PermissionRequest`
+- `PostToolUseFailure` / `StopFailure` — Codex does not split out error events
+- `Notification` / `Compact` / `Subagent*` / `Task*` — Codex does not emit these
 
-**Payload 命名差异**：
+**Payload naming differences**:
 
-| 字段 | Claude | Codex | hopet-emit 处理 |
+| Field | Claude | Codex | hopet-emit handling |
 | --- | --- | --- | --- |
-| 事件名 | `hookEventName`（camelCase） | `hook_event_name`（snake_case） | 不读取（白名单未含此字段） |
-| session id | `session_id` | `session_id`（**常为空串**） | Codex 路径下空时从 `transcript_path` 的 `rollout-<date>-<uuid>.jsonl` 抽 uuid 兜底成 `codex-<uuid>` |
-| 工具相关 | `tool_name` / `tool_input` / `tool_use_id` | 同 | 直接复用白名单 |
-| Stop 防递归 | — | `stop_hook_active`（true 时必须静默退出，否则递归） | Codex 路径下识别后 `exit 0` |
+| Event name | `hookEventName` (camelCase) | `hook_event_name` (snake_case) | Not read (not in the allowlist) |
+| session id | `session_id` | `session_id` (**often an empty string**) | On the Codex path, when empty, falls back to extracting the uuid from the `transcript_path`'s `rollout-<date>-<uuid>.jsonl` as `codex-<uuid>` |
+| Tool-related | `tool_name` / `tool_input` / `tool_use_id` | Same | Reuses the allowlist directly |
+| Stop recursion guard | — | `stop_hook_active` (when true, must exit silently, otherwise it recurses) | On the Codex path, `exit 0` once detected |
 
-**Permission 回包格式**：Codex 与 Claude 一致，输出 `{ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow"|"deny", message? } } }`，`hopet-emit.emitDecision()` 现成可用。
+**Permission reply format**: Codex matches Claude, outputting `{ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow"|"deny", message? } } }`; `hopet-emit.emitDecision()` works as-is.
 
-> 已知体验注意点：若同机器上 Codex `hooks.json` 同时被多个工具（如 clawd-on-desk）注册了 `PermissionRequest`，多个 hook 会并发收到事件并各自请求决策。Hopet 的合并策略保留其它工具条目（只 append/卸载自己的 marker 行），不主动清理别人——多端决策的优先级由 Codex 内部规则决定。
+> Known UX caveat: if, on the same machine, Codex `hooks.json` has `PermissionRequest` registered by multiple tools (e.g., clawd-on-desk), multiple hooks receive the event concurrently and each requests a decision. Hopet's merge strategy keeps other tools' entries (it only appends/uninstalls its own marker lines) and does not proactively clean up others — the priority among multiple deciders is determined by Codex's internal rules.
 
-### 1.3 Codex VSCode / Cursor 插件本地会话监听
+### 1.3 Local Session Watching for the Codex VSCode / Cursor Extension
 
-Codex VSCode / Cursor 插件不走 `~/.codex/hooks.json`，因此 CLI hook 链不会收到插件主会话的生命周期事件。Hopet App 启动后额外只读监听 `~/.codex/sessions/**/rollout-*.jsonl`，筛选 `session_meta.originator == "codex_vscode"` 或 `source == "vscode"` 且 `thread_source != "subagent"` 的主会话，把本地 JSONL 事件桥接到同一套 `EventRouter`：
+The Codex VSCode / Cursor extension does not go through `~/.codex/hooks.json`, so the CLI hook chain does not receive lifecycle events from the extension's main sessions. After launch, the Hopet app additionally watches `~/.codex/sessions/**/rollout-*.jsonl` read-only, filters for main sessions where `session_meta.originator == "codex_vscode"` or `source == "vscode"` and `thread_source != "subagent"`, and bridges the local JSONL events into the same `EventRouter`:
 
 ```
 task_started → user_prompt
-user_message → user_prompt（刷新 prompt/title）
+user_message → user_prompt (refreshes prompt/title)
 function_call / custom_tool_call → pre_tool_use
-最后一个 function_call_output / custom_tool_call_output → post_tool_use
+last function_call_output / custom_tool_call_output → post_tool_use
 task_complete → stop
-turn_aborted → stop（assistant_message = "Turn aborted"）
+turn_aborted → stop (assistant_message = "Turn aborted")
 ```
 
-这条路径不是同步 hook：插件内的权限审批仍由 Codex VSCode / Cursor 自己处理，Hopet 不展示可交互审批卡，也不回写 Allow / Deny / Handoff 决策；`permission_ask` 继续只来自 Codex CLI hook。rollout 里即使能看到 `exec_command` 的 `sandbox_permissions = "require_escalated"`，Hopet 也只把它视为普通 `tool-use`。
+This path is not a synchronous hook: permission approvals inside the extension are still handled by Codex VSCode / Cursor itself; Hopet does not show an interactive approval card, nor does it write back an Allow / Deny / Handoff decision; `permission_ask` continues to come only from Codex CLI hooks. Even if the rollout shows `sandbox_permissions = "require_escalated"` on an `exec_command`, Hopet treats it as ordinary `tool-use`.
 
 ---
 
-## 2. PetState 优先级
+## 2. PetState Priority
 
-新设计中宠物**全局唯一**，所有 AI 工具的所有活跃 session 共用一只宠物；宠物展示的 `aggregatedState` 等于所有活跃 session 中**优先级最高**的那个 session 状态。
+In the new design the pet is a **single global instance**: all active sessions of all AI tools share one pet, and the pet's displayed `aggregatedState` equals the state of the **highest-priority** session among all active sessions.
 
-| 优先级 | PetState | 含义 | 选定理由 |
+| Priority | PetState | Meaning | Rationale |
 | --- | --- | --- | --- |
-| **P0** | `askUser` | Claude 调用 AskUserQuestion 等待用户回答 | 用户操作直接阻塞会话推进，必须最高 |
-| **P1** | `permissionPrompt` | Claude 弹出权限请求 | 同样阻塞，但比 askUser 偶尔可"用户跳过"略低 |
-| **P2** | `errorInterrupted` | tool / turn 失败（保留枚举值，但 v0.1 起没有事件源能切到这个状态——见 §1.1 注 2） | 用户需感知，但已是终态、不阻塞下一动作 |
-| **P3** | `toolUse` | 正在执行 tool | 当前正在做事，需要清晰的"忙碌"信号 |
-| **P4** | `thinking` | 长时间思考（`responding` 持续 ≥ 8s） | 比普通回复更"重"，应优于 responding |
-| **P5** | `responding` | 普通回复中 | — |
-| **P6** | `completed` | 刚完成（持续 2s 后回 idle） | 短暂状态，不应压住其它会话的真实活动 |
-| **P7** | `idle` | 空闲 | 兜底 |
+| **P0** | `askUser` | Claude called AskUserQuestion and is waiting for the user's answer | User action directly blocks session progress; must be highest |
+| **P1** | `permissionPrompt` | Claude raised a permission request | Also blocking, but slightly lower than askUser since the user can occasionally "skip" it |
+| **P2** | `errorInterrupted` | Tool / turn failure (enum value kept, but since v0.1 no event source switches to this state — see §1.1 note 2) | The user needs to notice, but it is already terminal and does not block the next action |
+| **P3** | `toolUse` | Running a tool | Actively doing work; needs a clear "busy" signal |
+| **P4** | `thinking` | Extended thinking (`responding` lasting ≥ 8s) | "Heavier" than a normal reply; should outrank responding |
+| **P5** | `responding` | Normal reply in progress | — |
+| **P6** | `completed` | Just finished (returns to idle after 2s) | Transient state; should not suppress real activity in other sessions |
+| **P7** | `idle` | Idle | Fallback |
 
-数字越小优先级越高。Hopet 内部约定 `func priority(_ state: PetState) -> Int` 返回 0–7。
+Lower number = higher priority. Hopet internally defines `func priority(_ state: PetState) -> Int` returning 0–7.
 
-### 2.1 设计权衡说明
+### 2.1 Design Tradeoffs
 
-- **askUser > permissionPrompt**：两者都阻塞，但 AskUserQuestion 通常是 Claude 主动的对话式提问，必须用户回答才能继续；权限请求虽然也阻塞，但用户至少可在终端"全部允许"快速放行。askUser 的紧迫度更高。
-- **errorInterrupted > toolUse**：错误是终态信号，需要用户感知；如果同时有别的会话还在 toolUse，宠物显示错误更重要（用户能立刻意识到"有一个会话失败了，去看看"），别的会话的进度信号可以等错误处理完。
-- **completed < toolUse / responding**：当 A 会话刚完成、B 会话还在跑，宠物应当显示 B 的活跃状态；若把 completed 放高，会出现"一个会话完成把整只宠物变成欢呼"的误导。
-- **error-interrupted vs completed**：两者都是"刚结束"，但前者需要警示，所以 P2；后者只是收尾庆祝，所以 P6。
+- **askUser > permissionPrompt**: both block, but AskUserQuestion is usually a Claude-initiated conversational question that the user must answer before work can continue; a permission request also blocks, but the user can at least quickly approve with "allow all" in the terminal. askUser is more urgent.
+- **errorInterrupted > toolUse**: an error is a terminal signal the user needs to notice; if another session is still in toolUse at the same time, showing the error on the pet matters more (the user immediately realizes "a session failed, go check it"), and the other session's progress signal can wait until the error is handled.
+- **completed < toolUse / responding**: when session A just finished and session B is still running, the pet should show B's active state; ranking completed higher would produce the misleading effect of "one session finishing turns the whole pet into a celebration".
+- **error-interrupted vs completed**: both mean "just ended", but the former needs a warning, hence P2; the latter is just a closing celebration, hence P6.
 
-### 2.2 同优先级的 tie-break
+### 2.2 Tie-Break at Equal Priority
 
-当多个 session（无论来自哪个 AI 工具）处于同一优先级状态时：
+When multiple sessions (from any AI tool) are in states of the same priority:
 
-1. 先按 `stateSince` 时间倒序（最近变更的在前）
-2. 再按 `sessionId` 字母序（确定性）
+1. First by `stateSince` descending (most recently changed first)
+2. Then by `sessionId` alphabetically (deterministic)
 
-宠物动画始终展示 tie-break 后第一个 session 的状态。但**该 session 对应的会话气泡**会以"高亮边框"标识当前是它在驱动宠物动画。
+The pet animation always shows the state of the first session after the tie-break. **That session's bubble**, however, is marked with a "highlighted border" to indicate that it is currently driving the pet animation.
 
 ---
 
-## 3. 聚合算法
+## 3. Aggregation Algorithm
 
-### 3.1 触发条件
+### 3.1 Trigger Conditions
 
-每当任何 session 的 `currentState` 变化、任何 session 被加入或移除、Core 定时器把 `responding` 升级为 `thinking`，都会触发宠物重新聚合。
+Pet re-aggregation is triggered whenever any session's `currentState` changes, any session is added or removed, or the Core timer upgrades `responding` to `thinking`.
 
-### 3.2 算法
+### 3.2 Algorithm
 
 ```swift
 func recomputeAggregatedState() {
-    let sessions = registry.activeSessions     // 跨所有 AI 工具的活跃 session
+    let sessions = registry.activeSessions     // active sessions across all AI tools
     guard !sessions.isEmpty else {
-        pet.aggregatedState = .idle             // 无活跃会话 → idle
+        pet.aggregatedState = .idle             // no active sessions → idle
         pet.drivenBySessionId = nil
         return
     }
@@ -183,27 +183,27 @@ func recomputeAggregatedState() {
 }
 ```
 
-### 3.3 边界情况
+### 3.3 Edge Cases
 
-| 场景 | 行为 |
+| Scenario | Behavior |
 | --- | --- |
-| 所有 session 都被淘汰 | 宠物 → `idle`（保留位置，不消失），但所有气泡随 session 被移除 |
-| 单个 session 短暂闪过 `completed`（2s timer） | 仅当该 session 是 leader 时，宠物才会显示 completed 庆祝；否则宠物维持 leader 的状态、该 session 气泡自身播放完成动画 |
-| 新 session 接入瞬间为 `idle`（session_start） | 不影响宠物聚合（idle 优先级最低） |
-| 宠物 P0 askUser 期间，另一 session 完成（completed） | 宠物保持 askUser 不变；该完成 session 的气泡自播放小庆祝、2s 后回 idle |
-| AskUserQuestion 触发时 | 该 session 气泡自动展开为答题卡，用户作答后通过挂起的 PermissionRequest hook 同步回包 `updatedInput.answers`，跨所有终端宿主工作（详见 [features.md §3.4.2](./features.md)） |
-| Subagent 触发同步类 hook（permission_ask / ask_user） | `hopet-emit` 识别 `parent_session_id` / `agent_id` 等 subagent 标记，给事件打 `isSubagent=true`；`EventRouter` 同 `transcript_path` 找到主 session 并把事件 reroute 过去——气泡始终挂在用户能看到的主会话上，子 agent 自己不创建气泡 |
+| All sessions evicted | Pet → `idle` (keeps its position, does not disappear), but all bubbles are removed along with their sessions |
+| A single session briefly flashes `completed` (2s timer) | The pet shows the completed celebration only if that session is the leader; otherwise the pet keeps the leader's state and that session's bubble plays its own completion animation |
+| A new session is `idle` at the moment it connects (session_start) | Does not affect pet aggregation (idle has the lowest priority) |
+| Another session completes (completed) while the pet is in P0 askUser | The pet stays in askUser; the completed session's bubble plays its own small celebration and returns to idle after 2s |
+| When AskUserQuestion fires | That session's bubble auto-expands into an answer card; after the user answers, `updatedInput.answers` is returned synchronously through the suspended PermissionRequest hook, working across all terminal hosts (see [features.md §3.4.2](./features.md)) |
+| A subagent triggers a synchronous hook (permission_ask / ask_user) | `hopet-emit` recognizes subagent markers such as `parent_session_id` / `agent_id` and tags the event with `isSubagent=true`; `EventRouter` finds the main session with the same `transcript_path` and reroutes the event to it — the bubble always stays on the main session the user can see, and the subagent never creates its own bubble |
 
-### 3.4 反例（明确不做的事）
+### 3.4 Anti-Patterns (Explicitly Not Done)
 
-- ❌ 不做"加权 / 平均"的状态：状态是离散的，平均没有意义
-- ❌ 不做"轮播展示所有 session"：宠物只演一种动画，多 session 的差异由气泡承载
-- ❌ 不做"按时间衰减优先级"：错误状态不会因为时间过去就降级，必须由后续事件覆盖
+- ❌ No "weighted / averaged" states: states are discrete, and averaging is meaningless
+- ❌ No "rotating display of all sessions": the pet plays only one animation; differences between sessions are carried by the bubbles
+- ❌ No "time-decayed priority": an error state is not downgraded just because time passes; it must be overridden by a subsequent event
 
 ---
 
-## 4. 同步与版本
+## 4. Synchronization and Versioning
 
-- 本文件、`architecture.md` §7、`features.md` §3.1 三处涉及优先级的描述必须保持一致。任何调整须三处同步修改。
-- `EventKind`（`architecture.md` §6.4）的增删需在本文件 §1 表格中同步标注 v0.1 / v0.2。
-- 当 Claude Code 官方发布新 hook 时，更新本文件 §1 表格并在 architecture §13 里程碑里规划是否纳入下一版本。
+- This file, `architecture.md` §7, and `features.md` §3.1 all describe priority and must stay consistent. Any adjustment must be made in all three places.
+- Additions or removals in `EventKind` (`architecture.md` §6.4) must be reflected with v0.1 / v0.2 marks in the §1 table of this file.
+- When Claude Code officially releases a new hook, update the §1 table in this file and plan in the architecture §13 milestones whether to include it in the next release.

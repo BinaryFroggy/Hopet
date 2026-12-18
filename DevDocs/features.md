@@ -1,205 +1,205 @@
-# Hopet 详细功能文档 v0.1
+# Hopet Detailed Feature Specification v0.1
 
-> 版本：0.1 (初版)
-> 最后更新：2026-04-24
-> 状态：Draft — 与 [architecture.md](./architecture.md) 同步交付
+> Version: 0.1 (initial draft)
+> Last updated: 2026-04-24
+> Status: Draft — delivered together with [architecture.md](./architecture.md)
 
 ---
 
-## 1. 用户画像与使用场景
+## 1. User Personas and Use Cases
 
-### 1.1 核心用户
+### 1.1 Core Users
 
-- **AI Pair Programmer**：长时间与 Claude Code / Codex 配合工作的开发者，常开多个终端多个会话。
-- **Side-by-Side 工作者**：在 IDE 或浏览器工作时，AI 会话窗口被遮盖，希望不切换窗口就能知道 AI 状态。
-- **Ritual 偏好者**：享受桌面陪伴物的开发者，把工具装饰化作为工作仪式感的一部分。
+- **AI Pair Programmer**: developers who work with Claude Code / Codex for long stretches, often with multiple terminals and multiple sessions open.
+- **Side-by-Side Worker**: while working in an IDE or browser, the AI session window is hidden; they want to know the AI's status without switching windows.
+- **Ritual Enthusiast**: developers who enjoy desktop companions and treat decorating their tools as part of their work ritual.
 
-### 1.2 典型场景
+### 1.2 Typical Scenarios
 
-| 场景 | 现状痛点 | Hopet 解决方式 |
+| Scenario | Current pain point | How Hopet solves it |
 | --- | --- | --- |
-| AI 正在跑一个长任务，用户去看文档 | 不时切回终端检查进度 | 宠物一直"回复中"动画；完成时播放"完成"动画并可弹通知 |
-| AI 问用户 AskUserQuestion | 用户没注意到终端已停等待 | 宠物切到"询问"专属动画 + 刘海条文字提醒 + （可选）通知 |
-| 需要权限确认（Bash/Edit） | 长任务里夹杂多次权限弹窗，容易错过 | hook-backed CLI 会话切到"权限请求"动画并展示决策卡；Codex VSCode / Cursor 插件审批仍用插件自己的 UI |
-| 多个会话并发（`cc-1` / `cc-2` / codex） | 哪个在跑、哪个卡住不清楚 | 每个会话独立宠物，位置互不重叠 |
+| The AI is running a long task while the user reads docs | Keeps switching back to the terminal to check progress | The pet keeps playing the "responding" animation; on completion it plays the "completed" animation and can show a notification |
+| The AI asks the user via AskUserQuestion | The user doesn't notice the terminal has stopped and is waiting | The pet switches to the dedicated "asking" animation + notch bar text reminder + (optional) notification |
+| Permission confirmation needed (Bash/Edit) | Long tasks interleave many permission prompts that are easy to miss | Hook-backed CLI sessions switch to the "permission request" animation and show a decision card; Codex VSCode / Cursor extension approvals still use the extension's own UI |
+| Multiple concurrent sessions (`cc-1` / `cc-2` / codex) | Unclear which one is running and which one is stuck | Each session gets its own bubble, positioned without overlap |
 
 ---
 
-## 2. 功能总览
+## 2. Feature Overview
 
-### 2.1 功能矩阵
+### 2.1 Feature Matrix
 
-| 模块 | v0.1 | v0.2 | v0.3 |
+| Module | v0.1 | v0.2 | v0.3 |
 | --- | --- | --- | --- |
-| 状态感知动画（Claude Code，idle / responding / thinking / tool-use / permission-prompt / ask-user / completed） | ✅ 含 ask-user（通过 AskUserQuestion tool 路由） | ✅ | ✅ |
-| 状态感知动画（Codex CLI 0.129+，无 ask-user 和 error-interrupted） | ✅ 6 hook 完整生命周期（`~/.codex/hooks.json`） | ✅ | ✅ |
-| 状态感知动画（Codex VSCode / Cursor 插件） | ✅ 只读本地 rollout，会话 / 回复 / 工具 / 完成状态；不接管插件权限审批 | ✅ | ✅ |
-| `error-interrupted` 状态有事件源 | ⛔ 枚举值保留，但 `PostToolUseFailure` 太常态已停用；见 [hooks-and-priority.md §1.1 注 2](./hooks-and-priority.md#11-实际订阅的-claude-code-hook) | 视未来真"会话级错误"事件出现而定 | TBD |
-| 刘海屏 Dynamic Notch | ✅ 三态：collapsed / expanded / fullBubble | ✅ | ✅ |
-| 顶部悬浮条降级（无刘海机型，`notch.fallbackBarEnabled`） | ✅ | ✅ | ✅ |
-| 桌面宠物（**全局唯一**，聚合所有 AI 工具、所有 session） | ✅ | ✅ | ✅ |
-| 会话气泡（**竖栈贴宠物头顶 + ScrollView 滚动**，每气泡 = 1 个活跃 session） | ✅ 显示 cwd 末层 / 标题 / 最近回复摘要 / 状态徽章 / 状态时长 | ✅ | ✅ |
-| 状态聚合（多 session → 单宠物按优先级） | ✅ 详见 [hooks-and-priority.md](./hooks-and-priority.md) | ✅ | ✅ |
-| Subagent 同步类 hook 重路由到主 session | ✅ `EventRouter` 通过 `transcript_path` 找主 session，子 agent 不创建气泡 | ✅ | ✅ |
-| 点击宠物本体 → 启动新会话 | ⛔ 已明确不做（详见 [architecture.md §12.5](./architecture.md#125-关于在气泡里自由输入消息v01-不做的功能)） | TBD | TBD |
-| 气泡上 PermissionRequest 决策（Allow / Deny / Ask） | ✅ hook socket 同步回包，跨所有宿主 | ✅ | ✅ |
-| AskUserQuestion 自动展开答题（选项 + 自定义文本 + multiSelect） | ✅ hook 回包 `updatedInput.answers`，跨所有宿主 | ✅ | ✅ |
-| ExitPlanMode plan-approval 卡片（plan markdown + 继续规划反馈） | ✅ | ✅ | ✅ |
-| **气泡里自由打字注入消息**（在 idle / 任意状态 session 上） | ⛔ macOS 无干净通用注入路径，详见 [architecture.md §12.5](./architecture.md#125-关于在气泡里自由输入消息v01-不做的功能) | 评估 PTY wrapper / IDE 扩展 | TBD |
-| 偏好面板 8 Tab（Overview / Themes / Appearance / Bindings / Hooks / Behavior / Notifs / About） | ✅ 全部实现 | ✅ | ✅ |
-| 主题系统 — 内置 Hopi 主题 | ✅ | ✅ | ✅ |
-| 主题系统 — 用户自定义主题（8 个 GIF + manifest，文件夹 / `.zip` 自动扫描） | ✅ | ✅ | ✅ |
-| 主题系统 — `.hopettheme` zip 分发 | ⛔ | ⛔ | ✅ 含 zip slip 防护 |
-| 主题切换（全局单一） | ✅ `HopetConfig.activeThemeId` | ✅ | ✅ |
-| Hook 安装向导 + Doctor | ✅ | ✅ | ✅ |
-| Listener 软静音 toggle（不动 hook 文件，运行时丢事件） | ✅ | ✅ | ✅ |
-| 通知中心横幅 | ⚠️ NotificationsTab 仅有 Toggle 占位，未真正注册 UserNotifications | ✅ 联通 | ✅ + 主题声音 |
-| Onboarding 向导 + 权限引导 | ⛔ | ✅ | ✅ |
-| 快捷键录制 / 全局快捷键 | ⛔ | TBD | ✅ |
+| State-aware animations (Claude Code, idle / responding / thinking / tool-use / permission-prompt / ask-user / completed) | ✅ including ask-user (routed via the AskUserQuestion tool) | ✅ | ✅ |
+| State-aware animations (Codex CLI 0.129+, no ask-user or error-interrupted) | ✅ full lifecycle via 6 hooks (`~/.codex/hooks.json`) | ✅ | ✅ |
+| State-aware animations (Codex VSCode / Cursor extension) | ✅ read-only local rollout; session / responding / tool / completed states; does not take over extension permission approvals | ✅ | ✅ |
+| Event source for the `error-interrupted` state | ⛔ enum value kept, but `PostToolUseFailure` is too routine and has been disabled; see [hooks-and-priority.md §1.1 note 2](./hooks-and-priority.md#11-subscribed-claude-code-hooks) | Depends on a real "session-level error" event appearing in the future | TBD |
+| Notch display Dynamic Notch | ✅ three states: collapsed / expanded / fullBubble | ✅ | ✅ |
+| Top floating bar fallback (Macs without a notch, `notch.fallbackBarEnabled`) | ✅ | ✅ | ✅ |
+| Desktop pet (**single global instance**, aggregating all AI tools and all sessions) | ✅ | ✅ | ✅ |
+| Session bubbles (**vertical stack pinned above the pet's head + ScrollView scrolling**, one bubble = one active session) | ✅ shows last cwd component / title / latest reply summary / status badge / state duration | ✅ | ✅ |
+| State aggregation (multiple sessions → single pet, by priority) | ✅ see [hooks-and-priority.md](./hooks-and-priority.md) | ✅ | ✅ |
+| Subagent synchronous hooks rerouted to the main session | ✅ `EventRouter` finds the main session via `transcript_path`; subagents do not create bubbles | ✅ | ✅ |
+| Click the pet itself → start a new session | ⛔ explicitly out of scope (see [architecture.md §12.5](./architecture.md#125-about-free-form-message-input-in-bubbles--a-feature-not-done-in-v01)) | TBD | TBD |
+| PermissionRequest decisions in the bubble (Allow / Deny / Ask) | ✅ synchronous reply over the hook socket, works across all hosts | ✅ | ✅ |
+| AskUserQuestion auto-expanding answer form (options + custom text + multiSelect) | ✅ hook replies with `updatedInput.answers`, works across all hosts | ✅ | ✅ |
+| ExitPlanMode plan-approval card (plan markdown + keep-planning feedback) | ✅ | ✅ | ✅ |
+| **Free-form typing in the bubble to inject messages** (on idle / any-state sessions) | ⛔ macOS has no clean, general injection path; see [architecture.md §12.5](./architecture.md#125-about-free-form-message-input-in-bubbles--a-feature-not-done-in-v01) | Evaluate PTY wrapper / IDE extension | TBD |
+| Preferences panel with 8 tabs (Overview / Themes / Appearance / Bindings / Hooks / Behavior / Notifs / About) | ✅ all implemented | ✅ | ✅ |
+| Theme system — built-in Hopi theme | ✅ | ✅ | ✅ |
+| Theme system — user custom themes (8 GIFs + manifest, automatic folder / `.zip` scan) | ✅ | ✅ | ✅ |
+| Theme system — `.hopettheme` zip distribution | ⛔ | ⛔ | ✅ with zip slip protection |
+| Theme switching (single global theme) | ✅ `HopetConfig.activeThemeId` | ✅ | ✅ |
+| Hook installation wizard + Doctor | ✅ | ✅ | ✅ |
+| Listener soft-mute toggle (hook files untouched, events dropped at runtime) | ✅ | ✅ | ✅ |
+| Notification Center banners | ⚠️ NotificationsTab only has placeholder toggles; UserNotifications not actually registered | ✅ wired up | ✅ + theme sounds |
+| Onboarding wizard + permission guidance | ⛔ | ✅ | ✅ |
+| Shortcut recording / global shortcuts | ⛔ | TBD | ✅ |
 | `hopet` CLI | ⛔ | ✅ | ✅ |
-| 自动更新（Sparkle + EdDSA） | ⛔ | ✅ | ✅ |
+| Auto-update (Sparkle + EdDSA) | ⛔ | ✅ | ✅ |
 
-> 标注约定：`✅` = 已交付；`⚠️` = 实现中 / 受限；`⛔` = 本期明确不交付（已与 architecture.md §1.2 / §13 对齐）。
+> Legend: `✅` = delivered; `⚠️` = in progress / limited; `⛔` = explicitly not delivered in this release (aligned with architecture.md §1.2 / §13).
 
-### 2.2 非功能需求
+### 2.2 Non-Functional Requirements
 
-- **启动时间** ≤ 1.5s 到宠物可见
-- **单宠物闲置 CPU** ≤ 1%（Apple Silicon M1）
-- **单宠物闲置内存** ≤ 80 MB
-- **动画帧率**：60 fps；低电量模式自动降到 30 fps
-- **IPC 端到端延迟** ≤ 50ms（hook 脚本 exec 到动画切换）
+- **Startup time** ≤ 1.5s until the pet is visible
+- **Single pet idle CPU** ≤ 1% (Apple Silicon M1)
+- **Single pet idle memory** ≤ 80 MB
+- **Animation frame rate**: 60 fps; automatically drops to 30 fps in Low Power Mode
+- **IPC end-to-end latency** ≤ 50ms (from hook script exec to animation switch)
 
 ---
 
-## 3. 核心功能详述
+## 3. Core Features in Detail
 
-### 3.1 状态感知与动画映射
+### 3.1 State Awareness and Animation Mapping
 
-八种状态的完整映射（以内置 "Hopi" 小海豹主题为例）。**优先级**列用于多 session 聚合到单宠物时决定显示哪个状态（数字小=优先级高，详见 [hooks-and-priority.md §2](./hooks-and-priority.md#2-petstate-优先级)）：
+Complete mapping of the eight states (using the built-in "Hopi" baby seal theme as the example). The **Priority** column decides which state is shown when multiple sessions are aggregated into the single pet (lower number = higher priority; see [hooks-and-priority.md §2](./hooks-and-priority.md#2-petstate-priority)):
 
-| 优先级 | PetState | 触发事件 | 宠物动画（Hopi） | 刘海条文案 | 通知 | v0.1 |
+| Priority | PetState | Trigger event | Pet animation (Hopi) | Notch bar text | Notification | v0.1 |
 | --- | --- | --- | --- | --- | --- | --- |
-| **P0** | `ask-user` | Claude `PreToolUse` hook（`tool_name == AskUserQuestion`，fire-and-forget 让 UI 提前展示）+ `PermissionRequest` hook（同一调用，带 `requestId`，挂起等用户作答） | 歪头 + 双鳍捧问号牌 | `❓ Waiting for your answer` | ⛔ 横幅占位 | ✅ + 该 session 气泡自动展开为对话气泡 |
-| **P1** | `permission-prompt` | Claude `PermissionRequest` hook（Notification 兼容回退已删除，避免双发） | 警觉抬身瞪眼 + 红色感叹号闪烁 | `⚠️ Permission needed` | ⛔ 横幅占位 | ✅ |
-| **P2** | `error-interrupted` | **当前无事件源**——`PostToolUseFailure` 在 Claude 上太常态（`grep` / `head` 等命令的非零退出），改为只触发 `cancelPending` 不切状态。枚举值保留 | 瘫软成一块麻薯 + 小闪电 | `Interrupted` | 可配置 | ⛔（枚举可用，但不会被触发）|
-| **P3** | `tool-use` | Claude `PreToolUse` hook（`tool_name != AskUserQuestion`），Codex 同 | 戴圆眼镜翻书 / 工具 icon 漂浮在鳍旁 | `Running tool…` | — | ✅ |
-| **P4** | `thinking` | responding 持续 ≥ 8 s（`ThinkingTimer` 主动判定，无对应 hook） | 前鳍托腮，头顶省略号气泡闪烁 | `Thinking deeply…` | — | ✅ |
-| **P5** | `responding` | Claude `UserPromptSubmit` hook，Codex 同 | 两只前鳍交替拍小键盘 | `Responding…` | — | ✅ |
-| **P6** | `completed` | Claude `Stop` hook，Codex 同 | 开心拍鳍 + 小跳（非循环，1 s） | `Done ✓` | 可配置 | ✅ |
-| **P7** | `idle` | 无活跃 session / completed 后 2 s（`CompletedDecayTimer`） | 趴坐眨眼，身体随呼吸起伏，偶尔轻拍短尾鳍 | `Idle` | — | ✅ |
+| **P0** | `ask-user` | Claude `PreToolUse` hook (`tool_name == AskUserQuestion`, fire-and-forget so the UI can show early) + `PermissionRequest` hook (same call, carries `requestId`, held until the user answers) | Tilts head + holds up a question-mark sign with both flippers | `❓ Waiting for your answer` | ⛔ banner placeholder | ✅ + that session's bubble auto-expands into a dialog bubble |
+| **P1** | `permission-prompt` | Claude `PermissionRequest` hook (the Notification compatibility fallback was removed to avoid double delivery) | Rears up alertly, eyes wide + flashing red exclamation mark | `⚠️ Permission needed` | ⛔ banner placeholder | ✅ |
+| **P2** | `error-interrupted` | **Currently no event source** — on Claude, `PostToolUseFailure` is too routine (non-zero exits from commands like `grep` / `head`), so it now only triggers `cancelPending` without changing state. The enum value is kept | Slumps into a limp mochi blob + small lightning bolt | `Interrupted` | Configurable | ⛔ (enum usable, but never triggered) |
+| **P3** | `tool-use` | Claude `PreToolUse` hook (`tool_name != AskUserQuestion`), same for Codex | Wears round glasses and flips through a book / tool icons float beside its flipper | `Running tool…` | — | ✅ |
+| **P4** | `thinking` | responding lasts ≥ 8 s (actively decided by `ThinkingTimer`, no corresponding hook) | Rests chin on a front flipper, ellipsis bubble blinking above its head | `Thinking deeply…` | — | ✅ |
+| **P5** | `responding` | Claude `UserPromptSubmit` hook, same for Codex | Both front flippers alternately tap a tiny keyboard | `Responding…` | — | ✅ |
+| **P6** | `completed` | Claude `Stop` hook, same for Codex | Happily claps flippers + small hop (non-looping, 1 s) | `Done ✓` | Configurable | ✅ |
+| **P7** | `idle` | No active session / 2 s after completed (`CompletedDecayTimer`) | Lies propped up, blinking, body rising and falling with its breath, occasionally flapping its short tail flipper | `Idle` | — | ✅ |
 
-**聚合规则**：宠物展示的是所有活跃 session（跨所有 AI 工具）中**优先级最高**的那个状态（权威定义见 [hooks-and-priority.md §2](./hooks-and-priority.md#2-petstate-优先级)）。Hopet 全局只有一只宠物，不再随 session 数量或工具数量增加。**leader session 的气泡边框会高亮**，让用户一眼看出当下宠物状态来自哪个 session。
+**Aggregation rule**: the pet shows the **highest-priority** state among all active sessions (across all AI tools) (authoritative definition in [hooks-and-priority.md §2](./hooks-and-priority.md#2-petstate-priority)). Hopet has exactly one pet globally; it does not multiply with the number of sessions or tools. **The leader session's bubble border is highlighted**, so users can see at a glance which session the current pet state comes from.
 
-动画切换由 SwiftUI 视图层 `withAnimation` 直接承担，没有独立的 `AnimationController`。
+Animation switching is handled directly by `withAnimation` in the SwiftUI view layer; there is no separate `AnimationController`.
 
-**优先级**：同一时刻若有多个候选状态，按 `ask-user > permission-prompt > error-interrupted > tool-use > thinking > responding > completed > idle` 的优先级选择，刘海条始终只显示最高优先级的那一条。
+**Priority**: when several candidate states exist at the same moment, selection follows the priority `ask-user > permission-prompt > error-interrupted > tool-use > thinking > responding > completed > idle`, and the notch bar always shows only the highest-priority one.
 
-### 3.2 刘海屏 Dynamic Notch
+### 3.2 Notch Display Dynamic Notch
 
-#### 3.2.1 三态设计
+#### 3.2.1 Three-State Design
 
 ```mermaid
 stateDiagram-v2
     [*] --> collapsed
-    collapsed --> expanded: hover 显示 ↓ 后点击 / 高优先级状态
-    expanded --> collapsed: 点击 ↑ / completed 摘要 3s 超时 / pending 消失
+    collapsed --> expanded: click after hover shows ↓ / high-priority state
+    expanded --> collapsed: click ↑ / completed summary 3s timeout / pending cleared
 ```
 
-各态的视觉呈现：
+Visual presentation of each state:
 
-| 态 | 尺寸 | 内容 | 触发 |
+| State | Size | Content | Trigger |
 | --- | --- | --- | --- |
-| **collapsed** | 贴近物理刘海宽度的黑色区域（有刘海机型约 160–220 pt，无刘海降级 184 pt），高度 = 顶部刘海保留区 + 26 pt 状态条 | 底部状态条显示小色点 + 最高优先级状态文案（`Idle` / `Thinking…` / `Responding…` 等）；hover 时右侧显示 ↓ | 默认态 |
-| **expanded** | 最大宽度 560 pt，高度按内容包裹且不超过屏幕高度 1/4；completed 摘要独立停留 3s 后收起（不受 completed→idle 2s 降级影响） | 顶部预留 ↑ 收起控制区，正文从其下方开始；权限 / AskUser / 完成摘要卡片；手动展开时显示当前会话详情（状态 / cwd / 最近提问 / 最近回复，耗时每秒刷新）；不再显示独立关闭按钮 | 点击 collapsed 的 ↓ 或 出现 permission-prompt / ask-user / completed |
-| **fullBubble** | 视气泡内容自适应 | 把活跃气泡内容直接嵌进刘海下方（实验态，仅 `NotchView.swift` 内含） | 内部用 |
+| **collapsed** | A black area close to the physical notch width (about 160–220 pt on notched Macs, 184 pt for the no-notch fallback); height = top notch safe area + 26 pt status strip | The bottom status strip shows a small colored dot + the highest-priority state text (`Idle` / `Thinking…` / `Responding…`, etc.); on hover a ↓ appears on the right | Default state |
+| **expanded** | Max width 560 pt; height wraps content and never exceeds 1/4 of the screen height; the completed summary stays for 3s on its own before collapsing (unaffected by the 2s completed→idle decay) | A ↑ collapse control area is reserved at the top, with the body starting below it; permission / AskUser / completion summary cards; when expanded manually, shows current session details (state / cwd / latest prompt / latest reply, elapsed time refreshed every second); no separate close button anymore | Clicking ↓ in collapsed, or permission-prompt / ask-user / completed occurring |
+| **fullBubble** | Adapts to the bubble content | Embeds the active bubble content directly beneath the notch (experimental, contained only in `NotchView.swift`) | Internal use |
 
-#### 3.2.2 吸附与动效
+#### 3.2.2 Anchoring and Motion
 
-- 定位：使用 `NSScreen.safeAreaInsets` 与 `auxiliaryTopLeftArea / auxiliaryTopRightArea`（macOS 14+）推导主屏刘海 gap；有刘海屏从屏幕顶端开始渲染纯黑区域，高度覆盖顶部安全区并在底部追加 26 pt 状态条，状态文案只放在底部状态条。无刘海降级条吸附菜单栏下沿。
-- 伸展动效：窗口顶部锚定，expanded 与 collapsed 共用同一个屏幕中心点，宽度从中点向两侧撑开到最大 560，高度从上往下按内容展开；`spring(response: 0.44, damping: 0.92)`，窗口 frame 使用 0.42s ease-in-out。
-- Level：`.statusBar + 1`，确保菜单栏不会盖住刘海下沿补黑区域；窗口宽度限制在刘海中心 gap，跨所有 Space、不进入 Mission Control。
-- 多屏：优先在带刘海的内建屏幕渲染刘海条；没有刘海屏时才使用主屏幕降级条。外接显示器上宠物本体正常显示。
+- Positioning: uses `NSScreen.safeAreaInsets` and `auxiliaryTopLeftArea / auxiliaryTopRightArea` (macOS 14+) to derive the main screen's notch gap; on notched screens a pure black area is rendered from the very top of the screen, its height covering the top safe area with a 26 pt status strip appended at the bottom, and the state text placed only in that bottom strip. The no-notch fallback bar anchors to the bottom edge of the menu bar.
+- Expansion motion: the window is anchored at the top; expanded and collapsed share the same screen center point; width grows outward from the center to a maximum of 560, and height expands downward to fit the content; `spring(response: 0.44, damping: 0.92)`, with the window frame using a 0.42s ease-in-out.
+- Level: `.statusBar + 1`, ensuring the menu bar never covers the black fill below the notch; window width is constrained to the notch's center gap; it spans all Spaces and does not enter Mission Control.
+- Multiple displays: the notch bar is preferentially rendered on the built-in notched screen; the main-screen fallback bar is used only when there is no notched screen. The pet itself displays normally on external monitors.
 
-#### 3.2.3 降级策略（无刘海机型）
+#### 3.2.3 Fallback Strategy (Macs Without a Notch)
 
-- 无 `safeAreaInsets.top > 0` 的 Mac → 启用 `FallbackTopBarWindow`：
-  - 屏幕顶部中央悬浮一条 184×26 的黑色下沿
-  - 与刘海条具备相同的三态能力
-  - 默认关闭，可在偏好中开启（避免遮挡菜单栏）
-- 用户亦可在偏好里强制切换为"仅宠物，不要顶部条"。
+- Macs without `safeAreaInsets.top > 0` → enable `FallbackTopBarWindow`:
+  - A 184×26 black strip floats at the top center of the screen
+  - Same three-state capabilities as the notch bar
+  - Off by default; can be turned on in Preferences (to avoid covering the menu bar)
+- Users can also force "pet only, no top bar" in Preferences.
 
 ---
 
-### 3.3 桌面宠物本体
+### 3.3 The Desktop Pet Itself
 
-Hopet **全局只有一只**宠物，所有 AI 工具（Claude / Codex / 未来其它）的所有活跃 session 共用之。宠物状态 = 所有活跃 session 中最高优先级的那个 session 状态（聚合规则见 [hooks-and-priority.md §2-3](./hooks-and-priority.md#2-petstate-优先级)）。
+Hopet has **exactly one pet globally**, shared by all active sessions of all AI tools (Claude / Codex / others in the future). Pet state = the state of the highest-priority session among all active sessions (see [hooks-and-priority.md §2-3](./hooks-and-priority.md#2-petstate-priority) for the aggregation rules).
 
-#### 3.3.1 窗口行为
+#### 3.3.1 Window Behavior
 
-- `NSPanel` + `.nonactivatingPanel` + `.fullSizeContentView`：点击宠物不抢走当前 App 焦点
-- `collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]`：跨所有 Space、不出现在 `⌘Tab`
-- `level = .floating + 1`：浮于普通窗口之上，但低于系统弹窗
-- 背景完全透明；宠物本体与气泡分别响应点击（HitTestProxy 按 alpha > 0.1 判定）
+- `NSPanel` + `.nonactivatingPanel` + `.fullSizeContentView`: clicking the pet does not steal focus from the current app
+- `collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]`: spans all Spaces and does not appear in `⌘Tab`
+- `level = .floating + 1`: floats above normal windows but below system alerts
+- Fully transparent background; the pet and the bubbles respond to clicks separately (HitTestProxy decides by alpha > 0.1)
 
-#### 3.3.2 位置与拖拽
+#### 3.3.2 Position and Dragging
 
-- 启动时从 `config.json` 读取 `lastPosition`；首次启动宠物默认在主屏右下
-- 长按 0.2s 进入拖拽态；松开吸附到最近的屏幕边缘（可关闭吸附）
-- 拖动宠物时**会话气泡跟随移动**（保持环绕几何）
-- 拖出屏幕时自动 clamp 回可见区
+- On launch, reads `lastPosition` from `config.json`; on first launch the pet defaults to the bottom right of the main screen
+- Long press for 0.2s to enter drag mode; on release it snaps to the nearest screen edge (snapping can be disabled)
+- When the pet is dragged, **the session bubbles follow** (keeping the surrounding geometry)
+- When dragged off-screen it is automatically clamped back into the visible area
 
-#### 3.3.3 无活跃 session 时
+#### 3.3.3 When There Are No Active Sessions
 
-宠物保持显示为 idle（作为"看一眼当前状态"的窗口），可在偏好里设为"无 session 时隐藏"。
+The pet stays visible as idle (serving as a window to "glance at the current state"); it can be set to "hide when there are no sessions" in Preferences.
 
-#### 3.3.4 交互反馈
+#### 3.3.4 Interaction Feedback
 
-| 操作 | 反馈 |
+| Action | Feedback |
 | --- | --- |
-| 鼠标悬停 | 视图层尚未做 tooltip（计划项） |
-| 左键单击宠物本体 | v0.1 无操作（曾用于"新开 session"，已移除） |
-| 右键点击宠物 | 视图层尚未做 context menu（计划项；菜单栏图标作为兜底入口） |
-| 长按（≥ 0.2 s） | 进入拖拽（窗口位置跟随，气泡 ScrollView 同步移动） |
-| **左键单击气泡** | 不做"展开为大卡片"——气泡的展开态完全由 `Session.pendingKind`（Permission / AskUserQuestion / ExitPlanMode）自动驱动，无 pending 时是固定的默认卡片（标题 / cwd / 最近回复 / 状态徽章 / 状态时长） |
-| 气泡右上角 ✕ | 手动 dismiss 这条会话气泡（真活会话被误关时下一次状态事件会冷启重建） |
+| Mouse hover | The view layer has no tooltip yet (planned) |
+| Left-click the pet itself | No action in v0.1 (formerly used for "start new session", removed) |
+| Right-click the pet | The view layer has no context menu yet (planned; the menu bar icon serves as the fallback entry point) |
+| Long press (≥ 0.2 s) | Enters dragging (window position follows, bubble ScrollView moves in sync) |
+| **Left-click a bubble** | Does not "expand into a large card" — a bubble's expanded state is driven entirely by `Session.pendingKind` (Permission / AskUserQuestion / ExitPlanMode); with no pending item it is the fixed default card (title / cwd / latest reply / status badge / state duration) |
+| ✕ in the bubble's top right | Manually dismisses this session bubble (if a genuinely live session is closed by mistake, it is cold-rebuilt on its next state event) |
 
 ---
 
-### 3.4 输入入口
+### 3.4 Input Entry Points
 
-v0.1 只有两个用户输入入口，都建立在 **Claude 主动开口**（hook 同步等待）的前提上。**不**提供"在 idle 气泡上打字给 Claude"，也**不**提供"点击宠物本体启动新会话"——后者本质是同一类问题（详见 [architecture.md §12.5](./architecture.md#125-关于在气泡里自由输入消息v01-不做的功能)）。
+v0.1 has only two user input entry points, both built on the premise of **Claude speaking first** (the hook waits synchronously). It does **not** offer "type to Claude in an idle bubble", nor "click the pet itself to start a new session" — the latter is essentially the same class of problem (see [architecture.md §12.5](./architecture.md#125-about-free-form-message-input-in-bubbles--a-feature-not-done-in-v01)).
 
-| 触发 | 含义 | 走的路径 |
+| Trigger | Meaning | Path taken |
 | --- | --- | --- |
-| **PermissionRequest 自动展开**（Claude 主动） | 回答工具调用是否允许 | §3.4.1 |
-| **AskUserQuestion 自动展开**（Claude 主动） | 回答 Claude 的提问 | §3.4.2 |
+| **PermissionRequest auto-expand** (Claude-initiated) | Answer whether a tool call is allowed | §3.4.1 |
+| **AskUserQuestion auto-expand** (Claude-initiated) | Answer Claude's question | §3.4.2 |
 
-启动新会话的方式：用户照常在自己的终端 / Cursor / VS Code / IDE 内嵌终端里打 `claude` / `codex`，Hopet 通过 hook 自动感知，新气泡随 SessionStart 事件出现。
+How to start a new session: users run `claude` / `codex` as usual in their own terminal / Cursor / VS Code / IDE-embedded terminal; Hopet detects it automatically via hooks, and a new bubble appears with the SessionStart event.
 
-Codex VSCode / Cursor 插件主会话不触发 `~/.codex/hooks.json`；Hopet 通过本地 rollout watcher 只读感知其状态。该路径没有同步审批回包，因此插件弹出的权限审批不展示 Hopet 决策卡。
+Main sessions of the Codex VSCode / Cursor extension do not trigger `~/.codex/hooks.json`; Hopet detects their state read-only through a local rollout watcher. This path has no synchronous approval reply, so permission approvals raised by the extension do not show a Hopet decision card.
 
-#### 3.4.1 PermissionRequest 自动展开
+#### 3.4.1 PermissionRequest Auto-Expand
 
-当 Claude 触发 `PermissionRequest` hook（如要执行 Bash/Edit 等需要权限的工具）：
+When Claude triggers the `PermissionRequest` hook (e.g., to run a tool that needs permission, such as Bash/Edit):
 
-1. hopet-emit 通过 socket 把请求转给 Hopet，**Claude 进程被挂起等响应**（30s 超时）
-2. 该 session 的气泡**自动从环绕态展开**为 360×160 的决策卡，显示工具名 + 命令/路径预览
-3. 用户点 **Allow** / **Deny** / **Handoff**
-4. 决策通过同一条挂起的 socket 回写：`{ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": { "behavior": "allow"|"deny" } } }`
-5. Claude 拿到决策继续工具调用循环；如选"交给终端"则回 `{}`，Claude 自走它的 TUI 弹窗
+1. hopet-emit forwards the request to Hopet over the socket; **the Claude process is suspended waiting for the response** (30s timeout)
+2. That session's bubble **automatically expands from its surrounding state** into a 360×160 decision card showing the tool name + a command/path preview
+3. The user clicks **Allow** / **Deny** / **Handoff**
+4. The decision is written back over the same suspended socket: `{ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": { "behavior": "allow"|"deny" } } }`
+5. Claude receives the decision and continues its tool-call loop; if "hand off to terminal" is chosen, `{}` is returned and Claude falls back to its own TUI prompt
 
-跨 iTerm / Apple Terminal / VS Code / Cursor 内嵌终端 / Ghostty / Warp 等所有宿主工作——这条路是协议级的，跟终端注入路径无关。
+Works across all hosts — iTerm / Apple Terminal / VS Code / Cursor embedded terminals / Ghostty / Warp, etc. — because this path is protocol-level and unrelated to terminal injection.
 
-Codex VSCode / Cursor 插件自己的审批弹窗不走这条 hook socket；Hopet 不接管其 Allow / Deny / Handoff，审批期间最多展示普通工具执行状态。
+Approval prompts from the Codex VSCode / Cursor extension itself do not go through this hook socket; Hopet does not take over their Allow / Deny / Handoff, and during approval it shows at most the ordinary tool execution state.
 
-#### 3.4.2 AskUserQuestion 自动展开
+#### 3.4.2 AskUserQuestion Auto-Expand
 
-`AskUserQuestion` 是 Claude Code 的内置工具，每次调用走标准 `PermissionRequest` hook（Hopet 通过 `tool_name=="AskUserQuestion"` 在该 hook 上分流）。
+`AskUserQuestion` is a built-in Claude Code tool; every call goes through the standard `PermissionRequest` hook (Hopet branches on that hook via `tool_name=="AskUserQuestion"`).
 
-1. hopet-emit 把 `tool_input.questions` 透传给 Hopet
-2. 气泡**自动展开**为 360×220 的答题卡：标题/序号 + 提问 + 选项按钮（来自 `tool_input.options`） + 自定义文本框
-3. 多问题时分页填写，每题必填一项再下一页
-4. 最后一页提交时一次性回包：
+1. hopet-emit passes `tool_input.questions` through to Hopet
+2. The bubble **auto-expands** into a 360×220 answer card: title/index + question + option buttons (from `tool_input.options`) + a custom text field
+3. With multiple questions, they are answered page by page; each question requires an answer before moving to the next page
+4. On submitting the last page, a single reply is sent:
 
    ```json
    {
@@ -208,404 +208,404 @@ Codex VSCode / Cursor 插件自己的审批弹窗不走这条 hook socket；Hope
        "decision": {
          "behavior": "allow",
          "updatedInput": {
-           "questions": [...原 questions],
-           "answers": { "问题文案 A": "回答 A", "问题文案 B": "回答 B" }
+           "questions": [...original questions],
+           "answers": { "Question text A": "Answer A", "Question text B": "Answer B" }
          }
        }
      }
    }
    ```
 
-5. Claude 用 `updatedInput` 重跑 AskUserQuestion 工具，工具识别 `answers` 字段直接把它当结果返回
+5. Claude reruns the AskUserQuestion tool with `updatedInput`; the tool recognizes the `answers` field and returns it directly as the result
 
-宠物动画同步切到 `ask-user` 态。**这条路同样跨所有宿主工作**——不依赖 PTY 注入或终端自动化。
+The pet animation switches to the `ask-user` state in sync. **This path also works across all hosts** — it does not depend on PTY injection or terminal automation.
 
-#### 3.4.3 关于"自由打字给 Claude"和"点击宠物启动新会话"
+#### 3.4.3 About "Free-Form Typing to Claude" and "Click the Pet to Start a New Session"
 
-两个看起来理应有的功能，v0.1 都不做：
+Two features that might seem obvious are both out of scope for v0.1:
 
-- **气泡里自由打字给 Claude**：macOS 没有可靠的反向 stdin 注入路径（详见 [architecture.md §12.5](./architecture.md#125-关于在气泡里自由输入消息v01-不做的功能)）
-- **点击宠物本体启动新会话**：本质是同一类问题——即使弹一个目录选择器 + 输入框，命令也只能复制到剪贴板让用户自己粘贴，Hopet 没有持有这个新 session 的 stdin。这种"看似引导实则脱节"的体验已从 v0.1 移除
+- **Free-form typing to Claude in a bubble**: macOS has no reliable reverse stdin injection path (see [architecture.md §12.5](./architecture.md#125-about-free-form-message-input-in-bubbles--a-feature-not-done-in-v01))
+- **Click the pet itself to start a new session**: essentially the same class of problem — even with a directory picker + input field, the command could only be copied to the clipboard for the user to paste themselves; Hopet does not hold the new session's stdin. This "looks guided but is actually disconnected" experience was removed from v0.1
 
-两类都不打算用 PTY wrapper / IDE 扩展暴力实现——前者要求改启动方式，后者要求装额外组件，都偏离了 Hopet "感知层 + 协议层"的定位。
+Neither will be brute-forced with a PTY wrapper / IDE extension — the former requires changing how sessions are launched, the latter requires installing extra components, and both stray from Hopet's positioning as a "perception layer + protocol layer".
 
-要给 Claude 发新消息：照常在自己的终端 / Cursor / VS Code / IDE 内嵌终端里打字。Hopet 只负责通过 hook 把状态变化映射成桌面动画，不替代输入 UI。
+To send Claude a new message: type as usual in your own terminal / Cursor / VS Code / IDE-embedded terminal. Hopet only maps state changes to desktop animations via hooks; it does not replace the input UI.
 
 ---
 
-### 3.5 会话气泡（Session Bubbles）
+### 3.5 Session Bubbles
 
-气泡**竖栈贴宠物头顶 + ScrollView 滚动**，每个气泡 = 一个活跃 session（跨 AI 工具）。气泡是宠物身份信息的最小载体，提供 cwd / 标题 / 最近回复摘要 / 状态徽章 / 状态时长等关键元信息。
+Bubbles are **stacked vertically above the pet's head + scroll in a ScrollView**; each bubble = one active session (across AI tools). A bubble is the minimal carrier of the pet's identity information, providing key metadata such as cwd / title / latest reply summary / status badge / state duration.
 
-> 旧设计是围绕宠物环绕排布，问题是宠物靠近屏幕边缘时气泡越界、Leader 弧线视觉指向无法 hit-test、6+ 气泡时视觉拥挤。竖栈方案让气泡顺序按 `startedAt` 倒序明确（最新在最上）、可滚动、可承载 plan-approval / askUser 这类高大卡片。
+> The old design arranged bubbles in a ring around the pet. Problems: bubbles went off-screen when the pet was near a screen edge, the Leader arc's visual pointer could not be hit-tested, and 6+ bubbles looked crowded. The vertical stack gives bubbles a clear order by `startedAt` descending (newest on top), is scrollable, and can host tall cards such as plan-approval / askUser.
 
-#### 3.5.1 默认显示内容
+#### 3.5.1 Default Content
 
-默认卡片（无 pending 时）按行展示：
+The default card (with no pending item) is laid out in rows:
 
 ```
 ┌────────────────────────────────────────┐
-│ Title                          [×]     │  ← 会话标题（≤ 40 字符）；无标题时不渲染此行（避免和下行 cwd 重复）
-│ 📁 Hopet · Responding · running 3s     │  ← cwd 最后一层 / 状态徽章 / stateDurationPhrase
-│ "Looking at PetStageView.swift…"       │  ← lastAssistantMessage（Stop hook 抽取的本轮回复开头，≤ 120 字符）
+│ Title                          [×]     │  ← session title (≤ 40 chars); row not rendered when there is no title (avoids duplicating the cwd row below)
+│ 📁 Hopet · Responding · running 3s     │  ← last cwd component / status badge / stateDurationPhrase
+│ "Looking at PetStageView.swift…"       │  ← lastAssistantMessage (start of this turn's reply extracted by the Stop hook, ≤ 120 chars)
 └────────────────────────────────────────┘
 ```
 
-`stateDurationPhrase` 在 running 态显示 `running 5m`，在终态（idle / completed / errorInterrupted）显示 `5m ago`。
+`stateDurationPhrase` shows `running 5m` in running states and `5m ago` in terminal states (idle / completed / errorInterrupted).
 
-气泡边框颜色 = 该 session 当前状态色（leader 加粗，其它常规）。
+Bubble border color = that session's current state color (bold for the leader, regular for others).
 
-#### 3.5.2 视觉规格
+#### 3.5.2 Visual Specs
 
-| 元素 | 估算值 |
+| Element | Estimated value |
 | --- | --- |
-| 默认卡片高度 | 76 pt |
-| Permission 决策卡 | 260 pt |
-| Plan-approval 卡（ExitPlanMode） | 430 pt |
-| AskUserQuestion 答题卡 | 390 pt |
-| 旧 fire-and-forget 问询卡（legacyQuestion） | 120 pt |
-| 单可见默认卡数（超出滚动） | 5 |
-| 气泡间距 | 6 pt |
-| 气泡-宠物间距 | 6 pt |
-| 字体 | 系统等宽（monospaced），按 preferences.md §11.4 |
-| 描边 | 硬黑 1.5 pt（普通）/ 2.5 pt（leader） |
-| 阴影 | 块状偏移（不模糊），与气泡 PixelChrome 同语言 |
+| Default card height | 76 pt |
+| Permission decision card | 260 pt |
+| Plan-approval card (ExitPlanMode) | 430 pt |
+| AskUserQuestion answer card | 390 pt |
+| Legacy fire-and-forget question card (legacyQuestion) | 120 pt |
+| Visible default cards (more scroll) | 5 |
+| Bubble spacing | 6 pt |
+| Bubble-to-pet spacing | 6 pt |
+| Font | System monospaced, per preferences.md §11.4 |
+| Stroke | Hard black 1.5 pt (normal) / 2.5 pt (leader) |
+| Shadow | Blocky offset (no blur), same visual language as the bubble PixelChrome |
 
-布局算法见 [architecture.md §12.4](./architecture.md#124-会话气泡布局算法)。
+See [architecture.md §12.4](./architecture.md#124-session-bubble-layout-algorithm) for the layout algorithm.
 
-#### 3.5.3 Leader 高亮
+#### 3.5.3 Leader Highlight
 
-宠物的聚合状态由"最高优先级 session"驱动（详见 [hooks-and-priority.md §3](./hooks-and-priority.md#3-聚合算法)）。`PetInstance.drivenBySessionId` 对应的气泡：
+The pet's aggregated state is driven by the "highest-priority session" (see [hooks-and-priority.md §3](./hooks-and-priority.md#3-aggregation-algorithm)). The bubble corresponding to `PetInstance.drivenBySessionId`:
 
-- 描边加粗
-- 描边色 = 当前宠物状态色
+- Has a bold stroke
+- Stroke color = current pet state color
 
-用户因此能一眼看出"哪个 session 是当下宠物状态的来源"。
+This lets users see at a glance "which session is the source of the current pet state".
 
-#### 3.5.4 展开行为（pendingKind 驱动）
+#### 3.5.4 Expansion Behavior (Driven by pendingKind)
 
-气泡的形态完全由 `Session.pendingKind` 决定，无需用户点击：
+A bubble's form is determined entirely by `Session.pendingKind`; no user click is needed:
 
-| pendingKind | 形态 | 触发 |
+| pendingKind | Form | Trigger |
 | --- | --- | --- |
-| `nil` | 默认卡片 | 无挂起的同步类 hook |
-| `permission` | Permission 决策卡（Allow / Deny / Ask） | `PermissionRequest` hook（详见 [§3.4.1](#341-permissionrequest-自动展开)） |
-| `planApproval` | Plan-approval 卡（plan markdown + 继续规划反馈） | `PermissionRequest` hook 且 `tool_name == ExitPlanMode` |
-| `askUser` | AskUserQuestion 答题卡（选项按钮 + 自定义文本 + multiSelect） | `PermissionRequest` hook 且 `tool_name == AskUserQuestion`（详见 [§3.4.2](#342-askuserquestion-自动展开)） |
-| `legacyQuestion` | 旧 fire-and-forget 问询卡（仅展示问句，无答题入口） | `PreToolUse` 路径上 `tool_name == AskUserQuestion`（让 UI 提前进入答题态；真正的同步答题靠 `PermissionRequest` 路径） |
+| `nil` | Default card | No pending synchronous hook |
+| `permission` | Permission decision card (Allow / Deny / Ask) | `PermissionRequest` hook (see [§3.4.1](#341-permissionrequest-auto-expand)) |
+| `planApproval` | Plan-approval card (plan markdown + keep-planning feedback) | `PermissionRequest` hook with `tool_name == ExitPlanMode` |
+| `askUser` | AskUserQuestion answer card (option buttons + custom text + multiSelect) | `PermissionRequest` hook with `tool_name == AskUserQuestion` (see [§3.4.2](#342-askuserquestion-auto-expand)) |
+| `legacyQuestion` | Legacy fire-and-forget question card (shows the question only, no answer input) | `tool_name == AskUserQuestion` on the `PreToolUse` path (lets the UI enter the answering state early; the actual synchronous answer goes through the `PermissionRequest` path) |
 
-每个气泡右上角有 ✕ 用于手动 dismiss。
+Each bubble has a ✕ in its top right for manual dismissal.
 
-#### 3.5.5 屏幕边缘适应
+#### 3.5.5 Adapting to Screen Edges
 
-宠物窗口高度由 `PetWindow.stageSize.height` 限定；气泡 ScrollView 视口上限按窗口可用空间裁剪。宠物靠近屏幕底时 `clamp` 回可见区，气泡仍然贴宠物头顶。
+The pet window height is bounded by `PetWindow.stageSize.height`; the bubble ScrollView viewport is capped to the window's available space. When the pet is near the bottom of the screen it is `clamp`ed back into the visible area, and the bubbles stay pinned above its head.
 
-#### 3.5.6 气泡数量
+#### 3.5.6 Number of Bubbles
 
-无硬上限——超出可见区即滚动。实践中很少同时跑超过 5 个活跃 session，多余的靠 ScrollView 兜底。
+No hard limit — anything beyond the visible area scrolls. In practice more than 5 active sessions at once is rare; any extras are handled by the ScrollView.
 
 ---
 
-### 3.6 偏好面板
+### 3.6 Preferences Panel
 
-自绘 `PixelTabBar` 顶部分段（不用系统 `TabView`），整体跑在 `PixelGridBackground` 上，与宠物气泡 / 刘海条同语言。详细像素风设计见 [preferences.md §11](./preferences.md)。
+A custom-drawn `PixelTabBar` segmented control at the top (not the system `TabView`), with everything rendered on `PixelGridBackground`, in the same visual language as the pet bubbles / notch bar. See [preferences.md §11](./preferences.md) for the detailed pixel-art design.
 
-Tab 顺序：**Overview · Themes · Appearance · Bindings · Hooks · Behavior · Notifs · About**。
+Tab order: **Overview · Themes · Appearance · Bindings · Hooks · Behavior · Notifs · About**.
 
 #### 3.6.1 Overview
 
-- 全局宠物卡片：状态 glyph + 活跃 session 数 + Locate 按钮（让宠物闪烁定位）
-- Display 快捷卡片：`Show notch bar` 写入 `UserDefaults notch.enabled`，实时显示 / 隐藏刘海条；`Show pet` 写入 `UserDefaults pet.visible`，实时显示 / 隐藏宠物窗口
-- Sessions 列表：每个 session 一行（工具名 / 标题 / state / badgeLabel / 用时 / `×` 删除按钮）
-- 空状态提示
+- Global pet card: state glyph + active session count + Locate button (makes the pet flash so you can find it)
+- Display quick card: `Show notch bar` writes `UserDefaults notch.enabled` and shows / hides the notch bar in real time; `Show pet` writes `UserDefaults pet.visible` and shows / hides the pet window in real time
+- Sessions list: one row per session (tool name / title / state / badgeLabel / elapsed time / `×` delete button)
+- Empty-state hint
 
 #### 3.6.2 Themes
 
-- 已安装主题列表，每条 `PixelCard` 展示 56×56 预览首帧 + 名称 + 描述 + Apply / Delete 按钮
-- 顶部 "Import Theme…" 按钮：弹出 sheet
-  - 主题名输入框 + 8 个 `PixelDropSlot`（按 `PetState.allCases` 排列）
-  - 或拖入文件夹 / `.zip`，`UserThemeImporter.DirectoryScan` 自动按文件名匹配 PetState 并报告缺失 / 重复 / 不识别的文件
-- 用户主题显示 `[user]` 角标；内置 `hopi.default` 不显示 Delete 按钮
+- List of installed themes; each `PixelCard` shows a 56×56 first-frame preview + name + description + Apply / Delete buttons
+- "Import Theme…" button at the top: opens a sheet
+  - Theme name field + 8 `PixelDropSlot`s (ordered by `PetState.allCases`)
+  - Or drag in a folder / `.zip`; `UserThemeImporter.DirectoryScan` automatically matches PetStates by filename and reports missing / duplicate / unrecognized files
+- User themes show a `[user]` badge; the built-in `hopi.default` has no Delete button
 
 #### 3.6.3 Appearance
 
-- 三选一 `PixelSegmentedControl`：Light / Dark / System
-- 实时生效（`NSApp.appearance = NSAppearance(named: ...)`），偏好同步写入 `HopetConfig.appearance`
+- Three-way `PixelSegmentedControl`: Light / Dark / System
+- Takes effect immediately (`NSApp.appearance = NSAppearance(named: ...)`), with the preference also written to `HopetConfig.appearance`
 
-#### 3.6.4 Bindings（全局主题）
+#### 3.6.4 Bindings (Global Theme)
 
-- 单个 `PixelCard`：全局主题 `Picker(.menu)`，写入 `HopetConfig.activeThemeId`
-- v0.x 起宠物全局唯一，主题也只有一个全局值——表格形态的"按 AI 绑定"已废弃；如未来引入按 cwd / session 切主题会单独建模
+- A single `PixelCard`: global theme `Picker(.menu)`, written to `HopetConfig.activeThemeId`
+- Since v0.x the pet is a single global instance, so there is only one global theme value — the table-style "bind per AI" has been dropped; if per-cwd / per-session theme switching is introduced in the future it will be modeled separately
 
 #### 3.6.5 Hooks
 
-- 每个识别的 AI 工具一张 `PixelCard`：工具名 + `Listening on/off` 状态 + `PixelToggle`（软静音）
-- Toggle 不动 hook 文件——启动时已无条件落盘，off 只让 EventRouter 静默丢事件并清掉无 pending 的气泡
-- 底部 `PixelCard`：Doctor "Run" 按钮 + monospaced ScrollView 显示诊断输出
+- One `PixelCard` per recognized AI tool: tool name + `Listening on/off` status + `PixelToggle` (soft mute)
+- The toggle does not touch hook files — they are written unconditionally at launch; off only makes EventRouter silently drop events and clears bubbles with no pending item
+- Bottom `PixelCard`: Doctor "Run" button + monospaced ScrollView showing the diagnostic output
 
 #### 3.6.6 Behavior
 
-四块 `PixelCard`（General / Notch / Terminal / Diagnostics）。Notch 区的 `Show notch bar` 与 Overview 的同名开关共享 `UserDefaults notch.enabled`，实时控制刘海条可见性；`Show top bar on non-notch displays` 写入 `UserDefaults notch.fallbackBarEnabled`，只影响无物理刘海屏幕上的降级顶条。其它 Behavior 项仍是偏好 UI 骨架，未全部接入运行时。
+Four `PixelCard`s (General / Notch / Terminal / Diagnostics). The Notch section's `Show notch bar` shares `UserDefaults notch.enabled` with the identically named toggle in Overview and controls notch bar visibility in real time; `Show top bar on non-notch displays` writes `UserDefaults notch.fallbackBarEnabled` and only affects the fallback top bar on screens without a physical notch. The other Behavior items are still a preferences UI skeleton and are not all wired into the runtime.
 
 #### 3.6.7 Notifications
 
-两块 `PixelCard`（Banners 分类 Toggle / Sound 占位说明）。当前只有 UI 占位，未真正注册 UserNotifications（v0.2 才会联通）。
+Two `PixelCard`s (Banners category toggles / Sound placeholder note). Currently only a UI placeholder; UserNotifications is not actually registered (to be wired up in v0.2).
 
 #### 3.6.8 About
 
-居中 `PixelCard`：项目标题 + 版本 + 一句话描述 + feedback Link。
+A centered `PixelCard`: project title + version + one-line description + feedback link.
 
 ---
 
-### 3.7 主题系统
+### 3.7 Theme System
 
-#### 3.7.1 主题加载流程
+#### 3.7.1 Theme Loading Flow
 
 ```mermaid
 flowchart TD
-    Start["App 启动"] --> Builtin["DefaultTheme.hopi 硬编码构造"]
-    Builtin --> Scan["扫描 ~/.hopet/themes/*/manifest.json"]
-    Scan --> Decode{"manifest.json 解码"}
-    Decode -->|GIF 主题| BuildGIF["按 PetState.rawValue 收集 8 个 GIF<br/>构造 FrameAnimation.gifFile(url:)"]
-    Decode -->|Codex pet| BuildCodex["保留 spritesheet.png / webp<br/>按固定映射构造图集动画"]
-    Decode -->|失败| Skip["跳过并 warn"]
-    BuildGIF --> Store["ThemeStore 持有列表"]
+    Start["App launch"] --> Builtin["DefaultTheme.hopi hardcoded construction"]
+    Builtin --> Scan["Scan ~/.hopet/themes/*/manifest.json"]
+    Scan --> Decode{"Decode manifest.json"}
+    Decode -->|GIF theme| BuildGIF["Collect 8 GIFs by PetState.rawValue<br/>build FrameAnimation.gifFile(url:)"]
+    Decode -->|Codex pet| BuildCodex["Keep spritesheet.png / webp<br/>build atlas animations from fixed mapping"]
+    Decode -->|Failure| Skip["Skip and warn"]
+    BuildGIF --> Store["ThemeStore holds the list"]
     BuildCodex --> Store
-    Store --> Active["activeThemeId 取自 HopetConfig，<br/>缺失时降级 hopi.default"]
+    Store --> Active["activeThemeId taken from HopetConfig,<br/>falls back to hopi.default if missing"]
 ```
 
-GIF 渲染走 `GIFAnimationView`：`ImageIO` 解码所有帧，保留 GIF 内嵌可变帧延迟，`TimelineView` 按 `(elapsed % totalDuration)` 二分定位当前帧；帧图缓存 key = `(URL.path, mtime)`，删除 / 重导入主题后 mtime 变化自动失效。Codex pet 直接解码 v1 的 1536×1872 或当前 v2 的 1536×2288 PNG / WebP 图集，并从前 9 个标准动作行裁帧，不生成 GIF 中间文件。
+GIF rendering goes through `GIFAnimationView`: `ImageIO` decodes all frames, preserving the GIF's embedded variable frame delays, and `TimelineView` binary-searches the current frame by `(elapsed % totalDuration)`; the frame image cache key = `(URL.path, mtime)`, so deleting / re-importing a theme changes the mtime and invalidates the cache automatically. Codex pets are decoded directly from the v1 1536×1872 or current v2 1536×2288 PNG / WebP atlas, with frames cropped from the first 9 standard action rows; no intermediate GIF files are generated.
 
-#### 3.7.2 导入用户主题
+#### 3.7.2 Importing User Themes
 
-详见 [preferences.md §5.3](./preferences.md)。入口：ThemesTab 的 "Import Theme…" 按钮。三种填法：
+See [preferences.md §5.3](./preferences.md). Entry point: the "Import Theme…" button in ThemesTab. Three ways to fill it in:
 
-- **8 槽手填**：为每个 `PetState` 拖入或选择一个 GIF
-- **文件夹 / .zip 自动扫描**：拖入一整个目录或 `.zip`，`UserThemeImporter.DirectoryScan` 按文件名（忽略大小写、忽略 `-` / `_` / 空格）匹配 PetState
-- **Codex pet 包**：选择含 `pet.json` 与 `spritesheet.png` 或 `spritesheet.webp` 的文件夹或 `.zip`；保留原始图集，不转码 GIF
+- **Fill 8 slots manually**: drag in or select one GIF for each `PetState`
+- **Automatic folder / .zip scan**: drag in a whole directory or `.zip`; `UserThemeImporter.DirectoryScan` matches PetStates by filename (case-insensitive, ignoring `-` / `_` / spaces)
+- **Codex pet package**: select a folder or `.zip` containing `pet.json` and `spritesheet.png` or `spritesheet.webp`; the original atlas is kept, not transcoded to GIF
 
-校验：
-1. UTI 必须是 `public.gif`（避免改名 `.gif` 绕过）
-2. `CGImageSourceCreateWithURL` 必须成功且帧数 ≥ 1
-3. 任一校验失败 → 删除半成品目录、报错红字、保留 sheet 供修正
+Validation:
+1. UTI must be `public.gif` (prevents bypass by renaming to `.gif`)
+2. `CGImageSourceCreateWithURL` must succeed with frame count ≥ 1
+3. Any validation failure → delete the partial directory, show the error in red, keep the sheet open for correction
 
-Codex pet 校验：`pet.json.spritesheetPath` 必须为 `spritesheet.png` 或 `spritesheet.webp`；v1 包为 1536×1872（8×9），v2 包以 `spriteVersionNumber: 2` 标识且为 1536×2288（8×11），每格均为 192×208。两代均要求 `id` / `displayName` / `description`；`kind` 仅为旧 v1 的可选字段。导入器逐格检测 alpha，只接受从左至右连续的可见帧；空帧后重新出现内容或 v2 的帧数不符合契约都会拒绝，避免播放空白帧。允许根目录或一层子目录中恰好一个包。
+Codex pet validation: `pet.json.spritesheetPath` must be `spritesheet.png` or `spritesheet.webp`; v1 packages are 1536×1872 (8×9), v2 packages are identified by `spriteVersionNumber: 2` and are 1536×2288 (8×11), each cell 192×208. Both generations require `id` / `displayName` / `description`; `kind` is an optional field only in the old v1. The importer checks alpha cell by cell and only accepts visible frames that are contiguous from left to right; content reappearing after an empty frame, or a v2 frame count that violates the contract, is rejected to avoid playing blank frames. Exactly one package is allowed, either at the root or in a single-level subdirectory.
 
-> v0.1 不支持 `.hopettheme` zip 分发（含 zip slip 防护，留 v0.3+）。当前 zip 仅作为"一次性导入容器"用，导入完成立刻解到 `~/.hopet/themes/<id>/` 并丢弃 staging。
+> v0.1 does not support `.hopettheme` zip distribution (with zip slip protection, deferred to v0.3+). Currently a zip is only used as a "one-shot import container": once import completes it is extracted to `~/.hopet/themes/<id>/` immediately and the staging area is discarded.
 
-#### 3.7.3 自定义主题简要指南
+#### 3.7.3 Quick Guide to Custom Themes
 
-1. 准备 8 个 GIF，按 `PetState.rawValue` 命名：`idle.gif` / `responding.gif` / `thinking.gif` / `tool-use.gif` / `permission-prompt.gif` / `ask-user.gif` / `completed.gif` / `error-interrupted.gif`
-2. 把它们放进一个文件夹或打成 `.zip`
-3. 在 ThemesTab 点 Import Theme…，填主题名，拖入文件夹 / zip
-4. 点 Apply 即生效
+1. Prepare 8 GIFs named by `PetState.rawValue`: `idle.gif` / `responding.gif` / `thinking.gif` / `tool-use.gif` / `permission-prompt.gif` / `ask-user.gif` / `completed.gif` / `error-interrupted.gif`
+2. Put them in a folder or pack them into a `.zip`
+3. In ThemesTab click Import Theme…, enter a theme name, and drag in the folder / zip
+4. Click Apply to activate it
 
-**帧规范**：
-- 透明背景 GIF；每个 state 建议 8–24 帧；loop 自然衔接
-- 8 个文件**必须齐全**——缺任一帧整个主题非法
+**Frame specs**:
+- Transparent-background GIFs; 8–24 frames per state recommended; loops should join seamlessly
+- All 8 files **are required** — if any one is missing, the whole theme is invalid
 
-**Codex pet 状态映射**：Hopet 的会话状态比 Codex 图集的动作行更强调“此刻需要什么”。默认映射固定如下，状态色、气泡和权限交互仍由 Hopet 自己渲染：
+**Codex pet state mapping**: Hopet's session states emphasize "what is needed right now" more than the Codex atlas action rows do. The default mapping is fixed as follows; state colors, bubbles, and permission interactions are still rendered by Hopet itself:
 
-| Hopet 状态 | Codex 图集行 | 设计理由 |
+| Hopet state | Codex atlas row | Design rationale |
 | --- | --- | --- |
-| `idle` | `idle` | 无活跃会话 |
-| `thinking` | `review` | 审阅/斟酌的视觉最贴合深度思考 |
-| `responding` | `running` | 正在连续推进主任务 |
-| `tool-use` | `run right` | 工具执行采用明确的前进动作 |
-| `permission-prompt` | `waiting` | 宠物等待用户决定 |
-| `ask-user` | `waving` | 主动招呼用户回答 |
-| `completed` | `jumping` | 完成后的正向反馈 |
-| `error-interrupted` | `failed` | 失败/中断反馈 |
+| `idle` | `idle` | No active session |
+| `thinking` | `review` | Reviewing/deliberating visually fits deep thinking best |
+| `responding` | `running` | Continuously advancing the main task |
+| `tool-use` | `run right` | Tool execution uses a clear forward motion |
+| `permission-prompt` | `waiting` | The pet waits for the user's decision |
+| `ask-user` | `waving` | Actively hails the user for an answer |
+| `completed` | `jumping` | Positive feedback after completion |
+| `error-interrupted` | `failed` | Failure/interruption feedback |
 
-`run left` 是 Codex 的朝向动画，不代表独立会话状态。Hopet 的宠物不随 session 在桌面上移动，所以不映射它。
-
----
-
-## 4. 内置主题清单（v0.1）
-
-### 4.1 Hopi — 圆滚滚的小海豹
-
-- `id`：`hopi.default`
-- 风格：像素 + 轻微抗锯齿，Cute 向；主体是一只身体呈水滴形、胖乎乎、短尾鳍的小海豹
-- 动画总量：8 种状态 × 平均 12 帧 ≈ 96 PNG
-- 单只宠物纹理总体积 ≤ 3 MB（打包后）
-- 色调：主色 `#B8C7D4`（海豹灰蓝），腹白 `#F5F7FA`，描边 `#2A3A4A`，强调色 `#F4A258`（用于眼睛高光与完成动画）
-- 动画设计要点：
-  - `idle`：趴坐姿，身体随呼吸轻微起伏，每 3s 眨一次大眼睛，偶尔轻拍一下短尾鳍
-  - `responding`：两只前鳍交替拍打虚拟键盘，1s 一个循环，脑袋轻微左右摆
-  - `thinking`：用一只前鳍抵着下巴做托腮状，头顶问号/省略号气泡忽明忽暗
-  - `tool-use`：戴上小圆眼镜，鳍边漂浮扳手/书本等工具图标
-  - `permission-prompt`：警觉抬身、瞪大眼睛，头顶红色感叹号闪烁
-  - `ask-user`：歪头，两只前鳍合捧起一枚黄色问号牌
-  - `completed`：开心拍鳍 + 原地小跳一下，头顶撒出小星星（非循环 1s）
-  - `error-interrupted`：整只软塌塌摊成一块麻薯，上方飘着小黑电雷
-
-### 4.2 设计文件组织
-
-- 源文件：Figma（交付时随主题包附 `.fig` 链接 README）
-- 导出：每帧 PNG + `manifest.json` 由 `scripts/build-theme.sh` 自动生成
+`run left` is a Codex facing-direction animation and does not represent a distinct session state. Hopet's pet does not move around the desktop per session, so it is not mapped.
 
 ---
 
-## 5. Hook 安装与卸载流程
+## 4. Built-in Themes (v0.1)
 
-### 5.1 首次安装（Claude Code）
+### 4.1 Hopi — The Chubby Baby Seal
 
-面板"Hooks → Claude Code → 安装"时：
+- `id`: `hopi.default`
+- Style: pixel art + slight anti-aliasing, cute-leaning; the subject is a chubby baby seal with a teardrop-shaped body and a short tail flipper
+- Total animation count: 8 states × about 12 frames on average ≈ 96 PNGs
+- Total texture size per pet ≤ 3 MB (after packaging)
+- Palette: primary `#B8C7D4` (seal blue-gray), belly white `#F5F7FA`, outline `#2A3A4A`, accent `#F4A258` (used for eye highlights and the completion animation)
+- Animation design notes:
+  - `idle`: lying propped up, body rising and falling slightly with each breath, blinking its big eyes every 3s, occasionally flapping its short tail flipper
+  - `responding`: both front flippers alternately tap a virtual keyboard, one cycle per 1s, head swaying slightly left and right
+  - `thinking`: one front flipper propped against its chin in a pondering pose, a question-mark/ellipsis bubble flickering above its head
+  - `tool-use`: puts on small round glasses, with tool icons like a wrench/book floating beside its flipper
+  - `permission-prompt`: rears up alertly, eyes wide, a red exclamation mark flashing above its head
+  - `ask-user`: tilts its head, holding up a yellow question-mark sign with both front flippers
+  - `completed`: happily claps its flippers + does a small hop in place, sprinkling little stars above its head (non-looping, 1s)
+  - `error-interrupted`: the whole seal slumps into a limp mochi blob, with a small dark lightning bolt floating above
 
-1. 检测 `~/.claude/settings.json` 是否存在，不存在则创建空 `{}`
-2. 备份为 `~/.claude/settings.json.hopet.bak`（带时间戳）
-3. Merge 架构文档 8.4 所列的 hook 条目；遇到已有同名 hook 则 **append**（保留用户既有 hook）
-4. 将 `hopet-emit` 从 bundle 资源拷贝到 `~/.hopet/bin/hopet-emit` 并 `chmod +x`
-5. 调用 `HookDoctor`：
-   - settings.json 语法正确
-   - `~/.hopet/bin/hopet-emit` 存在且可执行
-   - socket 路径能被触达（App 正在运行）
-6. UI 显示 Healthy 勾
+### 4.2 Design File Organization
 
-### 5.2 卸载
+- Source files: Figma (the theme package ships with a README linking to the `.fig` at delivery)
+- Export: per-frame PNGs + `manifest.json`, generated automatically by `scripts/build-theme.sh`
 
-- 反向移除 Hopet 添加的条目，保留用户其它 hook
-- 可选择恢复到最近一次 `.hopet.bak`
-- 保留 `~/.hopet/bin/hopet-emit` 以便随时重装；彻底卸载选项删除整个 `~/.hopet/bin/`
+---
 
-### 5.3 升级
+## 5. Hook Installation and Uninstallation Flow
 
-- App 升级时如 `hopet-emit` 版本低于 bundle 版本，自动替换二进制（不改 settings.json）
+### 5.1 First-Time Installation (Claude Code)
 
-### 5.4 故障排查（HookDoctor 输出示例）
+When clicking "Hooks → Claude Code → Install" in the panel:
+
+1. Check whether `~/.claude/settings.json` exists; if not, create an empty `{}`
+2. Back it up to `~/.claude/settings.json.hopet.bak` (with timestamp)
+3. Merge the hook entries listed in architecture doc 8.4; when a hook with the same name already exists, **append** (keeping the user's existing hooks)
+4. Copy `hopet-emit` from the bundle resources to `~/.hopet/bin/hopet-emit` and `chmod +x`
+5. Call `HookDoctor`:
+   - settings.json syntax is valid
+   - `~/.hopet/bin/hopet-emit` exists and is executable
+   - The socket path is reachable (the app is running)
+6. The UI shows a Healthy check mark
+
+### 5.2 Uninstallation
+
+- Removes the entries Hopet added, keeping the user's other hooks
+- Optionally restores the most recent `.hopet.bak`
+- Keeps `~/.hopet/bin/hopet-emit` for easy reinstallation; the full uninstall option deletes the entire `~/.hopet/bin/`
+
+### 5.3 Upgrades
+
+- On app upgrade, if the `hopet-emit` version is older than the bundled version, the binary is replaced automatically (settings.json is not changed)
+
+### 5.4 Troubleshooting (Sample HookDoctor Output)
 
 ```
-✓ ~/.claude/settings.json 存在且合法
-✓ 已发现 7 个 Hopet 注入的 hook 条目
-✗ ~/.hopet/run/hopetd.sock 不存在
-  → 请确认 Hopet.app 正在运行
-✓ ~/.hopet/bin/hopet-emit 可执行 (mode 0755, 1.4 MB)
+✓ ~/.claude/settings.json exists and is valid
+✓ Found 7 Hopet-injected hook entries
+✗ ~/.hopet/run/hopetd.sock does not exist
+  → Make sure Hopet.app is running
+✓ ~/.hopet/bin/hopet-emit is executable (mode 0755, 1.4 MB)
 ```
 
 ---
 
-## 6. 偏好设置项一览
+## 6. Preferences Reference
 
-实际落盘 schema 在 `Sources/Hopet/Core/HopetConfig.swift`，与 [preferences.md §4.3](./preferences.md) 一致。`~/.hopet/config.json` 当前只承载这些键：
+The actual on-disk schema lives in `Sources/Hopet/Core/HopetConfig.swift`, consistent with [preferences.md §4.3](./preferences.md). `~/.hopet/config.json` currently holds only these keys:
 
-| 键 | 类型 | 默认 | 说明 |
+| Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `version` | Int | 1 | schema 版本号；未知版本整体降级到默认值并 warn |
-| `appearance` | Enum | `system` | `light` / `dark` / `system`；切换实时生效（`NSApp.appearance`） |
-| `activeThemeId` | String | `hopi.default` | 当前主题 id；启动时若指向不存在主题（用户删目录后）降级到 `hopi.default` 并写回 |
-| `listeners.claudeCode` | Bool | `true` | Claude Code listener 软静音；off 时 EventRouter 静默丢事件、SceneRouter 清掉无 pending 的气泡，hook 文件不动 |
-| `listeners.codex` | Bool | `true` | Codex CLI listener 软静音；与上同义 |
+| `version` | Int | 1 | Schema version; an unknown version falls back entirely to defaults with a warning |
+| `appearance` | Enum | `system` | `light` / `dark` / `system`; switching takes effect immediately (`NSApp.appearance`) |
+| `activeThemeId` | String | `hopi.default` | Current theme id; if at launch it points to a nonexistent theme (after the user deletes its directory), falls back to `hopi.default` and writes it back |
+| `listeners.claudeCode` | Bool | `true` | Claude Code listener soft mute; when off, EventRouter silently drops events and SceneRouter clears bubbles with no pending item; hook files are untouched |
+| `listeners.codex` | Bool | `true` | Codex CLI listener soft mute; same meaning as above |
 
-以下 UI 可见性偏好刻意保留在 `UserDefaults`，不进入 `~/.hopet/config.json`：
+The following UI visibility preferences are deliberately kept in `UserDefaults` and not in `~/.hopet/config.json`:
 
-| 键 | 类型 | 默认 | 说明 |
+| Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `pet.visible` | Bool | `true` | Overview / 菜单栏 Toggle 的单一真相源；`SceneRouter` 实时 show/hide 宠物窗口 |
-| `notch.enabled` | Bool | `true` | Overview / Behavior Notch 的单一真相源；`SceneRouter` 实时 show/hide 刘海条 |
-| `notch.fallbackBarEnabled` | Bool | `false` | 无物理刘海显示器的降级顶条开关；只有 `notch.enabled = true` 时才可能显示，切换后由 `SceneRouter` 立即重算 |
+| `pet.visible` | Bool | `true` | Single source of truth for the Overview / menu bar toggle; `SceneRouter` shows/hides the pet window in real time |
+| `notch.enabled` | Bool | `true` | Single source of truth for Overview / Behavior Notch; `SceneRouter` shows/hides the notch bar in real time |
+| `notch.fallbackBarEnabled` | Bool | `false` | Toggle for the fallback top bar on displays without a physical notch; can only appear when `notch.enabled = true`; `SceneRouter` recomputes immediately on change |
 
-其它过去文档列出的 `general.launchAtLogin` / `pet.maxConcurrent` / `bubble.preferredTerminal` / `notifications.*` / `advanced.logLevel` 等键，BehaviorTab / NotificationsTab 当前只是 UI 占位骨架，**未全部联通到运行时行为，也未写入 config.json**。这些项会在 v0.2 真正落地时补入 HopetConfig schema。
+Other keys listed in earlier docs, such as `general.launchAtLogin` / `pet.maxConcurrent` / `bubble.preferredTerminal` / `notifications.*` / `advanced.logLevel`: BehaviorTab / NotificationsTab are currently only UI placeholder skeletons, **not all wired to runtime behavior, and not written to config.json**. These will be added to the HopetConfig schema when they actually land in v0.2.
 
 ---
 
-## 7. 快捷键
+## 7. Keyboard Shortcuts
 
-> v0.1 未实现快捷键录制与全局快捷键注册——以下表格是规划态。当前的兜底入口是菜单栏图标（左键展开菜单：显示宠物 / 打开偏好 / 退出）。
+> v0.1 does not implement shortcut recording or global shortcut registration — the table below is planned. The current fallback entry point is the menu bar icon (left-click opens the menu: Show Pet / Open Preferences / Quit).
 
-| 快捷键 | 作用 | 范围 | v0.1 状态 |
+| Shortcut | Action | Scope | v0.1 status |
 | --- | --- | --- | --- |
-| `⌘⇧H` | 显示/隐藏宠物 | 全局 | ⛔ |
-| `⌘,` | 打开偏好面板 | App active 时 | ⛔ |
-| `⌘W` | 关闭当前窗口 | App active 时 | ⛔ |
-| `Esc` | 关闭气泡展开 / 取消拖拽 | 气泡 active | ⛔ |
-| `↩` | 提交 Permission 决策 / AskUserQuestion 答题 | 对应卡片 active | ⛔（按钮可达） |
+| `⌘⇧H` | Show/hide pet | Global | ⛔ |
+| `⌘,` | Open Preferences panel | When app is active | ⛔ |
+| `⌘W` | Close current window | When app is active | ⛔ |
+| `Esc` | Collapse bubble / cancel drag | Bubble active | ⛔ |
+| `↩` | Submit Permission decision / AskUserQuestion answer | Corresponding card active | ⛔ (reachable via buttons) |
 
-### 7.1 录制与冲突处理
+### 7.1 Recording and Conflict Handling
 
-- **录制 UI**：Behavior Tab 提供快捷键录制器（基于 `KeyboardShortcuts` 库或自实现），用户可自定义两个全局快捷键
-- **保留快捷键禁止**：禁止录制系统级保留键（`⌘Q` / `⌘Tab` / `⌘Space` 等），录制时实时反馈"已被系统占用"
-- **注册失败处理**：调用 `RegisterEventHotKey` 失败（通常因被其它 App 抢占）时：
-  1. 菜单栏图标显示 warning 小角标
-  2. Behavior Tab 该快捷键行高亮黄色 + 提示文案 "已被其它 App 占用，建议改键"
-  3. 提供「重新录制」「禁用此快捷键」两个按钮
-  4. 不重试注册（避免循环），直到用户手动操作
-- **冲突可观测**：偏好底部"诊断"按钮的输出包含两个全局快捷键的当前注册状态
-- **关闭**：每个全局快捷键都可独立关闭，关闭后菜单栏入口与 App 内的"打开偏好"按钮仍然可达
+- **Recording UI**: the Behavior tab provides a shortcut recorder (based on the `KeyboardShortcuts` library or a custom implementation); users can customize two global shortcuts
+- **Reserved shortcuts blocked**: recording system-reserved keys (`⌘Q` / `⌘Tab` / `⌘Space`, etc.) is not allowed, with real-time "Already used by the system" feedback while recording
+- **Registration failure handling**: when a call to `RegisterEventHotKey` fails (usually because another app has claimed it):
+  1. The menu bar icon shows a small warning badge
+  2. In the Behavior tab, that shortcut's row is highlighted yellow + hint text "Already used by another app; consider changing it"
+  3. Two buttons are offered: "Record Again" and "Disable This Shortcut"
+  4. Registration is not retried (to avoid loops) until the user acts manually
+- **Conflict observability**: the output of the "Diagnostics" button at the bottom of Preferences includes the current registration status of both global shortcuts
+- **Disabling**: each global shortcut can be disabled independently; after disabling, the menu bar entry point and the in-app "Open Preferences" button remain reachable
 
-### 7.2 终极兜底
+### 7.2 Ultimate Fallback
 
-无论全局快捷键状态如何，菜单栏图标始终是 100% 可达入口：左键单击展开菜单（"快速询问…" / "显示宠物" / "偏好…" / "退出"）。
-
----
-
-## 8. 权限与首次引导
-
-> v0.1 未实现 Onboarding 向导，以下是 v0.2 的规划态；当前首次启动直接进入主界面，用户需自行打开偏好面板的 Hooks Tab 完成安装。
-
-### 8.1 Onboarding 页面（v0.2 规划）
-
-流程为 5 步向导：
-
-1. **欢迎** — 短动画演示一次完整状态流
-2. **选择默认 AI 工具** — Claude Code / Codex（可多选）
-3. **安装 Hooks** — 一键安装，失败给出手动指引
-4. **授予权限**（按需请求）：通知（必选推荐）
-5. **完成** — 显示第一只宠物，触发一次 `completed` 动画作为 welcome
-
-### 8.2 权限缺失时的降级
-
-- Permission / AskUserQuestion 答题不依赖任何 macOS 权限（hook 通道是协议级）
-- 通知中心横幅 v0.1 未真正注册（NotificationsTab 仅有 Toggle 占位）
-- 任一关键权限缺失时的菜单栏小红点提示属于 v0.2 规划项
+Regardless of global shortcut status, the menu bar icon is always a 100% reachable entry point: left-click opens the menu ("Quick Ask…" / "Show Pet" / "Preferences…" / "Quit").
 
 ---
 
-## 9. 错误与降级处理
+## 8. Permissions and First-Run Onboarding
 
-### 9.1 运行时错误
+> v0.1 does not implement the Onboarding wizard; the following is planned for v0.2. Currently the first launch goes straight to the main interface, and users must open the Hooks tab in the Preferences panel themselves to complete installation.
 
-| 错误场景 | 行为 |
+### 8.1 Onboarding Pages (planned for v0.2)
+
+The flow is a 5-step wizard:
+
+1. **Welcome** — a short animation demoing one complete state flow
+2. **Choose default AI tools** — Claude Code / Codex (multiple selection allowed)
+3. **Install Hooks** — one-click install, with manual instructions on failure
+4. **Grant permissions** (requested as needed): Notifications (recommended)
+5. **Done** — shows the first pet and triggers one `completed` animation as a welcome
+
+### 8.2 Fallback When Permissions Are Missing
+
+- Permission / AskUserQuestion answering does not depend on any macOS permission (the hook channel is protocol-level)
+- Notification Center banners are not actually registered in v0.1 (NotificationsTab only has placeholder toggles)
+- The small red dot on the menu bar when any key permission is missing is planned for v0.2
+
+---
+
+## 9. Errors and Fallback Handling
+
+### 9.1 Runtime Errors
+
+| Error scenario | Behavior |
 | --- | --- |
-| Socket 创建失败（地址被占） | 自动 unlink 残留 socket 重试 3 次；仍失败则菜单栏红点 + 日志 |
-| Hook 事件 JSON 解析失败 | 记录 warn 日志，丢弃该事件，不影响其它事件 |
-| 主题加载失败 | 回退到内置 `hopi.default`；弹窗提示用户 |
-| 帧图缺失 | 该状态动画用静态首帧兜底 |
-| 多显示器变化（外接拔插） | 0.5s debounce 后重新计算刘海 rect 与宠物位置 |
-| 深色/浅色模式切换 | 刘海条与面板自动跟随；宠物主题可自行声明 `variantDark` |
-| 系统省电模式 | 动画降到 30fps；刘海条动效弱化 |
-| Accessibility 权限被撤销 | 下次使用 A 模式时降级并提示 |
-| App 升级后所有权限被系统遗忘 | 未签名分发的固有限制（TCC 按签名绑定）；首次启动检测到权限全失时，显示一次性的再次引导页，一键跳转至对应系统设置 |
+| Socket creation fails (address in use) | Automatically unlinks the stale socket and retries 3 times; if it still fails, red dot on the menu bar + log |
+| Hook event JSON parsing fails | Logs a warning, discards that event, other events unaffected |
+| Theme loading fails | Falls back to the built-in `hopi.default`; shows an alert to the user |
+| Frame image missing | That state's animation falls back to the static first frame |
+| Display configuration changes (external monitor plugged/unplugged) | Recomputes the notch rect and pet position after a 0.5s debounce |
+| Dark/light mode switch | Notch bar and panel follow automatically; pet themes may declare their own `variantDark` |
+| System power-saving mode | Animations drop to 30fps; notch bar motion is reduced |
+| Accessibility permission revoked | Falls back and notifies the next time mode A is used |
+| All permissions forgotten by the system after an app upgrade | An inherent limitation of unsigned distribution (TCC binds by signature); when the first launch detects all permissions are lost, a one-time re-onboarding page is shown with one-click links to the corresponding System Settings |
 
-### 9.2 用户可见错误
+### 9.2 User-Visible Errors
 
-- 偏好面板 Behavior Tab 底部有"诊断"按钮，一键执行 HookDoctor、socket 自检、权限自检、主题校验，结果可复制到剪贴板便于 issue 提交
-- `~/.hopet/logs/hopet.log` 始终保留最近 3 天日志，可在 Advanced 中打开日志目录
+- The bottom of the Behavior tab in the Preferences panel has a "Diagnostics" button that runs HookDoctor, a socket self-check, a permission self-check, and theme validation in one click; results can be copied to the clipboard for filing issues
+- `~/.hopet/logs/hopet.log` always keeps the last 3 days of logs; the log directory can be opened from Advanced
 
-### 9.3 崩溃恢复
+### 9.3 Crash Recovery
 
-- App 崩溃后重启：从 `state/sessions.json` 恢复最近 10 分钟内的会话，显示为 `idle` 灰度；后续事件触发时自动"醒来"
-- 超过 10 分钟则视为过期不恢复
-
----
-
-## 10. 后续版本功能规划
-
-v0.2 / v0.3 完整范围由 [architecture.md §13](./architecture.md#13-里程碑路线) 维护，本节不重复列举。从用户视角的关键期待：
-
-- **v0.2**：外部启动的 session 也能原位输入（Accessibility 路径）；首批第三方主题导入；Codex 细粒度状态；自动更新与声音反馈
-- **v0.3**：主题作者工具链与文档；可自定义"状态 → 动画"映射；多显示器；iCloud 同步偏好
-
-### 长期愿景（v1.0+）
-
-- 主题商店（需要后端）
-- 跨机器"宠物形象"跟随（扫码配对）
-- 与 IDE 插件联动（Cursor / VS Code），展示 AI 侧边栏状态
-- 社区协作：多只宠物之间的互动（例如一只完成时把任务交给另一只）
+- On restart after a crash: sessions from the last 10 minutes are restored from `state/sessions.json`, shown as grayed-out `idle`; they automatically "wake up" when subsequent events arrive
+- Anything older than 10 minutes is considered stale and not restored
 
 ---
 
-## 文档关联
+## 10. Future Release Roadmap
 
-- 技术实现细节请见 [architecture.md](./architecture.md)
-- 协议/schema/脚本样例在 architecture.md 第 8、9 章附录
+The full scope of v0.2 / v0.3 is maintained in [architecture.md §13](./architecture.md#13-milestone-roadmap) and is not repeated here. Key expectations from the user's perspective:
+
+- **v0.2**: in-place input for externally launched sessions (Accessibility path); first batch of third-party theme imports; fine-grained Codex states; auto-update and sound feedback
+- **v0.3**: theme author toolchain and docs; customizable "state → animation" mapping; multiple displays; iCloud preference sync
+
+### Long-Term Vision (v1.0+)
+
+- Theme store (requires a backend)
+- Cross-machine "pet avatar" follow-along (QR code pairing)
+- Integration with IDE extensions (Cursor / VS Code) to show AI sidebar state
+- Community collaboration: interactions between multiple pets (e.g., one hands its task to another when it finishes)
+
+---
+
+## Related Documents
+
+- For technical implementation details, see [architecture.md](./architecture.md)
+- Protocol/schema/script samples are in the appendices of architecture.md, chapters 8 and 9
