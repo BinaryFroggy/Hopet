@@ -7,7 +7,7 @@ public enum HookDoctor {
 
         // Paths
         lines.append("home dir: \(HopetPaths.home.path)")
-        for url in [HopetPaths.bin, HopetPaths.run, HopetPaths.state, HopetPaths.themes, HopetPaths.logs] {
+        for url in [HopetPaths.bin, HopetPaths.run, HopetPaths.themes, HopetPaths.logs] {
             let exists = FileManager.default.fileExists(atPath: url.path)
             lines.append("\(exists ? "✓" : "✗") \(url.path)")
         }
