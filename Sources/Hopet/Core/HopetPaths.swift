@@ -16,6 +16,15 @@ public enum HopetPaths {
 
     public static var emitBinary: URL { bin.appendingPathComponent("hopet-emit") }
 
+    /// Resource root of the SwiftPM `Hopet_Hopet.bundle`, which sits beside the binary
+    /// (`swift run`) or in the .app's Resources (build-release.sh). Resolving through `Bundle` handles
+    /// both the flat and the `Contents/Resources` bundle layouts that different toolchains produce.
+    public static var resourceBundleRoot: URL? {
+        Bundle.main.resourceURL
+            .flatMap { Bundle(url: $0.appendingPathComponent("Hopet_Hopet.bundle", isDirectory: true)) }?
+            .resourceURL
+    }
+
     /// Ensures all directories exist at launch (idempotent).
     public static func ensureDirectories() throws {
         let fm = FileManager.default

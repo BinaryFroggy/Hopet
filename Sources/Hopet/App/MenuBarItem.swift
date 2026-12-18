@@ -38,8 +38,8 @@ public final class MenuBarItem {
     @objc private func quit() { NSApp.terminate(nil) }
 
     private static func loadStatusBarIcon() -> NSImage? {
-        let iconURL = Bundle.main.resourceURL?
-            .appendingPathComponent("Hopet_Hopet.bundle/Resources/StatusBarIcon.png")
+        let iconURL = HopetPaths.resourceBundleRoot?
+            .appendingPathComponent("Resources/StatusBarIcon.png")
         guard let url = iconURL,
               let image = NSImage(contentsOf: url)
         else { return nil }

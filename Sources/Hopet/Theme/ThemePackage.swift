@@ -48,7 +48,7 @@ public struct ThemePackage: Identifiable, Hashable, Sendable {
     }
 }
 
-/// Frame animation source: built-in themes use a PNG frame directory (Bundle.module), user themes use a single GIF file.
+/// Frame animation source: built-in themes use a PNG frame directory in the resource bundle, user themes use a single GIF file.
 /// See preferences.md §4.1.
 public enum FrameAnimation: Hashable, Sendable {
     case bundlePNG(directory: String, framesPerSecond: Double)

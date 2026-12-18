@@ -49,7 +49,7 @@ private struct CodexPetSpriteSheetView: View {
     }
 }
 
-/// For built-in themes: loads a PNG frame sequence from a Bundle.module subdirectory, ordered by file name.
+/// For built-in themes: loads a PNG frame sequence from a subdirectory of the resource bundle (HopetPaths.resourceBundleRoot), ordered by file name.
 private struct BundleFrameRenderer: View {
     let directory: String
     let fps: Double
@@ -82,8 +82,7 @@ private enum FrameImageCache {
 
     static func frames(in directory: String) -> [NSImage] {
         if let cached = cache[directory] { return cached }
-        let resourceDirectory = Bundle.main.resourceURL?
-            .appendingPathComponent("Hopet_Hopet.bundle", isDirectory: true)
+        let resourceDirectory = HopetPaths.resourceBundleRoot?
             .appendingPathComponent(directory, isDirectory: true)
         let urls = (resourceDirectory.flatMap {
             try? FileManager.default.contentsOfDirectory(
