@@ -20,8 +20,24 @@ public enum HookDoctor {
         let emitExists = FileManager.default.fileExists(atPath: HopetPaths.emitBinary.path)
         lines.append("\(emitExists ? "✓" : "✗") hopet-emit: \(HopetPaths.emitBinary.path)")
 
+        // Claude settings
+        let settingsPath = installer.settingsPath
+        if !FileManager.default.fileExists(atPath: settingsPath) {
+            lines.append("· \(settingsPath) does not exist yet; installing hooks creates it")
+        } else {
+            do {
+                try installer.validateSettings()
+                lines.append("✓ \(settingsPath) exists and is valid")
+            } catch {
+                lines.append("✗ \(error.localizedDescription)")
+            }
+        }
+
         // Tools
         lines.append("Claude hooks installed: \(installer.isInstalled(.claudeCode) ? "yes" : "no")")
+        if let failure = installer.lastInstallFailure {
+            lines.append("Last install refused: \(failure)")
+        }
 
         return lines.joined(separator: "\n")
     }

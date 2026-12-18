@@ -22,6 +22,10 @@ struct HooksTab: View {
                 )
             }
 
+            if let failure = installer.lastInstallFailure {
+                InstallRefusedBlock(reason: failure)
+            }
+
             DoctorBlock(installer: installer, report: $doctorReport)
         }
     }
@@ -47,6 +51,20 @@ private struct HookToggleRow: View {
                 Spacer()
                 PixelToggle(isOn: $isOn, tint: PixelPalette.mint)
             }
+        }
+    }
+}
+
+/// Shown when the last hook install refused to rewrite the Claude settings file, so hooks are not installed.
+private struct InstallRefusedBlock: View {
+    let reason: String
+
+    var body: some View {
+        PixelCard("HOOKS NOT INSTALLED", accent: PixelPalette.candyPink, titleTint: PixelPalette.candyPink) {
+            Text(reason)
+                .font(.system(size: 11, design: .monospaced))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
         }
     }
 }

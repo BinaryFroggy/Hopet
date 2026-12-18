@@ -1,16 +1,36 @@
 import Foundation
 
+/// Why Hopet refused to touch the Claude settings file. The file is never rewritten in these cases.
+public enum HookInstallError: LocalizedError {
+    case unreadableSettings(path: String, reason: String)
+    case backupFailed(path: String, reason: String)
+
+    public var errorDescription: String? {
+        switch self {
+        case let .unreadableSettings(path, reason):
+            return "\(path) could not be read as a JSON object, so Hopet left it unchanged. "
+                + "Fix the file and relaunch Hopet. (\(reason))"
+        case let .backupFailed(path, reason):
+            return "Could not back up \(path), so Hopet left it unchanged. (\(reason))"
+        }
+    }
+}
+
 /// Merges Hopet's hook registrations into the user's `~/.claude/settings.json`.
 public final class HookInstaller {
-    public init() {}
+    private let claudeSettings: URL
+    private let emitPath: String
 
-    private var claudeSettings: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".claude/settings.json")
-    }
+    /// Reason the most recent install was refused; `nil` after a successful install. Shown in the Hooks tab and Doctor.
+    public private(set) var lastInstallFailure: String?
 
-    private var emitPath: String {
-        HopetPaths.emitBinary.path
+    public init(
+        settingsURL: URL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".claude/settings.json"),
+        emitPath: String = HopetPaths.emitBinary.path
+    ) {
+        self.claudeSettings = settingsURL
+        self.emitPath = emitPath
     }
 
     // MARK: - Public
@@ -28,13 +48,27 @@ public final class HookInstaller {
 
     @discardableResult
     public func install(_ tool: AITool) throws -> URL {
-        try ensureEmitBinary()
-        switch tool {
-        case .claudeCode: return try installClaude()
-        case .custom:     throw NSError(domain: "Hopet.Hook", code: 2,
-                                        userInfo: [NSLocalizedDescriptionKey: "custom tool not supported in v0.1"])
+        do {
+            let url: URL
+            switch tool {
+            case .claudeCode: url = try installClaude()
+            case .custom:     throw NSError(domain: "Hopet.Hook", code: 2,
+                                            userInfo: [NSLocalizedDescriptionKey: "custom tool not supported in v0.1"])
+            }
+            lastInstallFailure = nil
+            return url
+        } catch {
+            lastInstallFailure = error.localizedDescription
+            throw error
         }
     }
+
+    /// Throws `HookInstallError.unreadableSettings` when the settings file exists but cannot be parsed.
+    public func validateSettings() throws {
+        _ = try readClaudeSettings()
+    }
+
+    public var settingsPath: String { claudeSettings.path }
 
     @discardableResult
     public func uninstall(_ tool: AITool) throws -> URL {
@@ -50,7 +84,7 @@ public final class HookInstaller {
     private func installClaude() throws -> URL {
         try FileManager.default.createDirectory(at: claudeSettings.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
-        var json = (try? readClaudeSettings()) ?? [:]
+        var json = try readClaudeSettings()
         try backup(claudeSettings)
 
         var hooks = (json["hooks"] as? [String: Any]) ?? [:]
@@ -71,8 +105,8 @@ public final class HookInstaller {
     }
 
     private func uninstallClaude() throws -> URL {
-        guard var json = try? readClaudeSettings(),
-              var hooks = json["hooks"] as? [String: Any] else {
+        var json = try readClaudeSettings()
+        guard var hooks = json["hooks"] as? [String: Any] else {
             return claudeSettings
         }
         try backup(claudeSettings)
@@ -95,9 +129,21 @@ public final class HookInstaller {
         return claudeSettings
     }
 
+    /// A missing or empty file reads as `{}`; anything else that is not a JSON object is refused.
     private func readClaudeSettings() throws -> [String: Any] {
-        guard let data = try? Data(contentsOf: claudeSettings), !data.isEmpty else { return [:] }
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        guard FileManager.default.fileExists(atPath: claudeSettings.path) else { return [:] }
+        let parsed: Any
+        do {
+            let data = try Data(contentsOf: claudeSettings)
+            if data.isEmpty { return [:] }
+            parsed = try JSONSerialization.jsonObject(with: data)
+        } catch {
+            throw HookInstallError.unreadableSettings(path: claudeSettings.path, reason: error.localizedDescription)
+        }
+        guard let json = parsed as? [String: Any] else {
+            throw HookInstallError.unreadableSettings(path: claudeSettings.path,
+                                                      reason: "top level is not a JSON object")
+        }
         return json
     }
 
@@ -159,10 +205,22 @@ public final class HookInstaller {
 
     private static let backupFormatter = ISO8601DateFormatter()
 
+    /// Copies an existing settings file aside before it is rewritten. A missing file has nothing to back up.
     private func backup(_ url: URL) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
         let stamp = Self.backupFormatter.string(from: Date())
             .replacingOccurrences(of: ":", with: "-")
-        let dst = url.deletingPathExtension().path + ".hopet.\(stamp).bak"
-        try? FileManager.default.copyItem(atPath: url.path, toPath: dst)
+        let base = url.deletingPathExtension().path + ".hopet.\(stamp)"
+        var dst = base + ".bak"
+        var suffix = 1
+        while FileManager.default.fileExists(atPath: dst) {
+            dst = base + "-\(suffix).bak"
+            suffix += 1
+        }
+        do {
+            try FileManager.default.copyItem(atPath: url.path, toPath: dst)
+        } catch {
+            throw HookInstallError.backupFailed(path: url.path, reason: error.localizedDescription)
+        }
     }
 }

@@ -439,10 +439,10 @@ Codex pet validation: `pet.json.spritesheetPath` must be `spritesheet.png` or `s
 
 When clicking "Hooks → Claude Code → Install" in the panel:
 
-1. Check whether `~/.claude/settings.json` exists; if not, create an empty `{}`
-2. Back it up to `~/.claude/settings.json.hopet.bak` (with timestamp)
+1. Read `~/.claude/settings.json`. A missing or empty file is treated as `{}` and created on write. If the file exists but is not a JSON object (syntax error, unreadable, top level not an object), **abort**: the file is left byte-for-byte unchanged and the reason is shown in the Hooks tab and in `HookDoctor` output
+2. Back it up to `~/.claude/settings.hopet.<timestamp>.bak`. If the backup fails, **abort** without writing
 3. Merge the hook entries listed in architecture doc 8.4; when a hook with the same name already exists, **append** (keeping the user's existing hooks)
-4. Copy `hopet-emit` from the bundle resources to `~/.hopet/bin/hopet-emit` and `chmod +x`
+4. Before the merge, the app copies `hopet-emit` from the bundle resources to `~/.hopet/bin/hopet-emit` and `chmod +x`; a failed copy skips the install (`SceneRouter.installIfNeeded`)
 5. Call `HookDoctor`:
    - settings.json syntax is valid
    - `~/.hopet/bin/hopet-emit` exists and is executable

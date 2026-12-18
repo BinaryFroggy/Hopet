@@ -165,6 +165,7 @@ public final class SceneRouter {
     private func installIfNeeded(_ tool: AITool) {
         guard !hookInstaller.isInstalled(tool) else { return }
         do {
+            try hookInstaller.ensureEmitBinary()
             try hookInstaller.install(tool)
             HopetLog.trace("\(tool.displayName) hooks installed at boot.")
         } catch {
