@@ -116,7 +116,7 @@ struct PixelToggle: View {
     }
 }
 
-/// A single `label + PixelToggle` row: the reusable unit for multi-toggle panels like BehaviorTab / NotificationsTab.
+/// A single `label + PixelToggle` row: the reusable unit for multi-toggle panels like BehaviorTab.
 /// See preferences.md §11.6.
 struct PixelToggleRow: View {
     let label: String

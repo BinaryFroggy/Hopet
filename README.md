@@ -142,17 +142,15 @@ Aider, etc.).
 
 ### Preference panel
 
-A standard macOS preferences window with eight tabs:
+A standard macOS preferences window with six tabs:
 
 | Tab | Purpose |
 | --- | --- |
 | Overview | Pet status snapshot and active session list |
 | Themes | Built-in + user themes, import / apply / delete |
 | Appearance | Pet rendering options |
-| Bindings | Global theme binding |
 | Hooks | Claude Code hook install state and doctor |
-| Behavior | Drag snapping, notch / fallback top-bar, terminal, and diagnostic preferences |
-| Notifications | Per-category banner toggles |
+| Behavior | Notch bar and fallback top-bar toggles |
 | About | Version, build, and credits |
 
 **Show notch bar** is the same shared setting in the **Display** card of

@@ -36,15 +36,13 @@ These settings are persisted to `~/.hopet/config.json` and restored on launch.
   - `styleMask` includes `.fullSizeContentView`, `titlebarAppearsTransparent = true`, `titleVisibility = .hidden`.
   - Lets the pixel background extend from top to bottom; the red/yellow/green buttons float over the pixel background and keep the system look (§11.2.3).
 - The top tab bar is rendered by the custom-drawn `PixelTabBar` (§11.2.2) and **no longer uses SwiftUI `TabView`**, so the system segmented control does not steal focus and break the overall pixel feel.
-- Tab order: insert a new **Appearance** tab between **Themes** and **Bindings**. The order of the other 6 tabs is unchanged.
+- Tab order: **Appearance** sits between **Themes** and **Hooks**. The Bindings and Notifications tabs were removed (theme choice lives in Themes; banners are not implemented).
 
 Final tab order:
 
 ```
-Overview · Themes · Appearance · Bindings · Hooks · Behavior · Notifs · About
+Overview · Themes · Appearance · Hooks · Behavior · About
 ```
-
-> The `Notifs` label is a compact display of `Notifications`, so that 8 tabs fit in a row at the 760pt minimum width without crowding.
 
 Listener settings stay in the **Hooks** tab rather than getting a new tab, to avoid splitting them from the existing HookDoctor / install flow.
 
@@ -58,7 +56,7 @@ Listener settings stay in the **Hooks** tab rather than getting a new tab, to av
 | Appearance | New `AppearanceTab` | Single picker (Light / Dark / System), applied live; rendered per the §11 pixel style spec |
 | Listener settings | Rework `HooksTab` | Collapse the Install/Uninstall button pair into a toggle list; Claude Code on by default; rendered per the §11 pixel style spec |
 
-Overview keeps the pet status summary and session list, and provides quick Display toggles; Behavior keeps the more complete runtime preference groups. Bindings benefits naturally from `themes.themes` gaining user theme entries and needs no change.
+Overview keeps the pet status summary and session list, and provides quick Display toggles; Behavior holds the notch bar and fallback top-bar toggles.
 
 > **Overall style constraint**: the visual spec for all tab content is in §11, sharing the same language as the pet bubble and notch bar (pixel pitch=2, stepped corners, hard black stroke, block shadow, top highlight, light/dark adaptive).
 
@@ -342,10 +340,8 @@ The table below reflects the implementation status of this spec in code. `§5.3.
 | `Sources/Hopet/Panel/ThemesTab.swift` | Modified | ✅ Import / Apply / Delete |
 | `Sources/Hopet/Panel/AppearanceTab.swift` | New | ✅ |
 | `Sources/Hopet/Panel/HooksTab.swift` | Modified | ✅ `PixelToggle` list + Doctor |
-| `Sources/Hopet/Panel/BindingsTab.swift` | Modified | ✅ Global theme `Picker(.menu)` |
 | `Sources/Hopet/Panel/OverviewTab.swift` | Modified | ✅ Pet status summary + quick Display toggles (`pet.visible` / `notch.enabled`) |
-| `Sources/Hopet/Panel/BehaviorTab.swift` | New | ✅ Notch visibility wired to runtime; other Toggle / Segmented items are still planned |
-| `Sources/Hopet/Panel/NotificationsTab.swift` | New | ✅ Skeleton (UserNotifications not registered) |
+| `Sources/Hopet/Panel/BehaviorTab.swift` | New | ✅ Notch and fallback top-bar toggles |
 | `Sources/Hopet/Panel/AboutTab.swift` | New | ✅ |
 | `Sources/Hopet/App/SceneRouter.swift` | Modified | ✅ boot wires in ConfigStore, subscribes to appearance changes |
 | `Sources/Hopet/App/AppDelegate.swift` | Modified | ✅ |
@@ -403,7 +399,6 @@ Recorded for the implementation phase; they do not block v0.2:
 
 - Do custom theme GIFs need resolution / file size / duration limits? v0.2 sets no limit; recorded as a watch item, and a threshold will be added if users uploading 4K long GIFs cause memory bloat.
 - Should custom theme import expose `accentOverrides` / custom `glyphs`? v0.2 does not expose them, reusing the default palette and the PetState glyph fallback.
-- Does BindingsTab need new interactions once user themes are added? BindingsTab already renders from `themes.themes` and benefits automatically; if users want per-theme × per-tool configuration, that is left for v0.3.
 - Should `manifest.json` validate `schemaVersion`? v0.2 only accepts `1`; unknown versions are skipped with a warn.
 - Does the theme list need sorting (built-in first, users by createdAt)? v0.2 default order: built-in → user themes in ascending `createdAt` order.
 
@@ -458,9 +453,9 @@ Hard constraints for the promotion:
 |---|---|---|
 | `PixelGridBackground` | `View` | Preferences root background: light blue base, pink band at the bottom, 24pt white grid lines, close to the window paper background in the reference image. |
 | `PixelCard` | `View` | Convenience shell around `PixelChrome`: card background + default padding (12pt), optionally with a lightweight section caption. All tab content is wrapped in it. |
-| `PixelToggle` | `View` | Pixel square switch replacing SwiftUI `Toggle`. Two-state visuals: off = gray hollow square + black stroke; on = accent-tinted solid square + black stroke. Used by the `Hooks` / `Behavior` / `Notifs` tabs. |
-| `PixelSegmentedControl<Value: Hashable>` | `View` | Pixel segmented control replacing SwiftUI `Picker(.segmented)`. Used by AppearanceTab and BehaviorTab (preferred terminal / log level). Each segment is a `PixelButtonStyle.secondary`; the selected segment switches to the `prominent` style. |
-| `PixelTabBar` + `PixelTabButtonStyle` | `View` + `ButtonStyle` | Custom-drawn top tab bar replacing the system segmented control of SwiftUI `TabView`. All tabs in a row; the selected state switches to prominent. `PixelTabButtonStyle` is a compact variant of `PixelButtonStyle` (padding 10/5, 11pt font), so 8 tabs fit in a row at the 760pt minimum width without crowding. |
+| `PixelToggle` | `View` | Pixel square switch replacing SwiftUI `Toggle`. Two-state visuals: off = gray hollow square + black stroke; on = accent-tinted solid square + black stroke. Used by the `Overview` / `Hooks` / `Behavior` tabs. |
+| `PixelSegmentedControl<Value: Hashable>` | `View` | Pixel segmented control replacing SwiftUI `Picker(.segmented)`. Used by AppearanceTab. Each segment is a `PixelButtonStyle.secondary`; the selected segment switches to the `prominent` style. |
+| `PixelTabBar` + `PixelTabButtonStyle` | `View` + `ButtonStyle` | Custom-drawn top tab bar replacing the system segmented control of SwiftUI `TabView`. All tabs in a row; the selected state switches to prominent. `PixelTabButtonStyle` is a compact variant of `PixelButtonStyle` (padding 10/5, 11pt font), so all tabs fit in a row at the 760pt minimum width without crowding. |
 | `PixelDropSlot` | `View` | File drag / choose slot replacing the default dashed box. Empty slot = stepped dashed border + centered monospaced text; filled = first-frame thumbnail + file name + state-color dot. The import sheet (§5.3) uses 8 of them. |
 | `PixelScrollThumb` | `View` | Pixel scroll bar thumb. Already implemented for the bubble list in the `feat(pet): scroll bubble list with pixel scroll thumb` commit; this change also promotes it to `Theme/PixelChrome.swift` for reuse in long Preferences lists (ThemesTab with many themes). |
 
@@ -473,7 +468,7 @@ To avoid breaking system-level behavior such as keyboard / VoiceOver / double-cl
 - Window red/yellow/green buttons: keep the system look. Only the titlebar is made transparent (`titlebarAppearsTransparent = true`, `titleVisibility = .hidden`), letting the pixel background extend from top to bottom with the buttons floating over the pixel base.
 - `NSAlert` confirmation (delete theme): keep the system dialog, not custom-drawn.
 - File selection `NSOpenPanel`: system dialog.
-- Context menus / right-click menus / `Picker(.menu)` dropdown popovers: popup content keeps the system look (`BindingsTab` uses `Picker(.menu)` to choose the global theme, with the trigger embedded in a `PixelCard`).
+- Context menus / right-click menus / `Picker(.menu)` dropdown popovers: popup content keeps the system look.
 
 > **Historical decision revision**: an early version (§11.2.3 v0) also listed the native macOS `TabView` top segmented control as "not pixelated". After implementation, user feedback was that the system segments "broke the spell" on the pixel background, so `TabView` was replaced with the custom-drawn `PixelTabBar` (§11.2.2), keeping only truly "non-pixelatable" OS chrome such as the window red/yellow/green buttons.
 
@@ -579,10 +574,8 @@ Every tab starts with `PreferencesPaneScaffold("<Title>") { ... }`; the content 
 | OverviewTab | Top `PixelPetCard` (global pet: state glyph + active session count + Locate button) + `PixelDisplayCard` (`Show notch bar` / `Show pet`) + a session list wrapped in a `PixelCard` below | `Show notch bar` writes `UserDefaults notch.enabled`; `Show pet` writes `UserDefaults pet.visible`; each session list row: state-color dot + tool name + title + badgeLabel + elapsed time + `×` delete button (`PixelButtonStyle.gray`) |
 | ThemesTab | `PixelButtonStyle.prominent` "Import Theme…" + `PixelCard` ×N (one per theme: 56×56 preview first frame + name + description + Apply / Delete buttons) | The theme preview first frame is rendered with `FrameAnimationView` overlaid with a `PixelChrome` border, anti-aliasing off; user themes show a `[user]` badge |
 | AppearanceTab | `PixelCard` wrapping a three-way `PixelSegmentedControl` | Option text "Light / Dark / System"; a monospaced 11pt line below explains what is currently in effect |
-| BindingsTab | A single `PixelCard`: global theme `Picker(.menu)` | The picker popover keeps the system look (§11.2.3); the pet is globally unique, with no per-tool binding |
 | HooksTab | `PixelCard`s rendered by looping over `AITool.recognized` (one per tool: tool name + Listening on/off + `PixelToggle`, a soft-mute switch); a bottom `PixelCard` wraps the Doctor "Run" button + a monospaced ScrollView | Hooks are written to disk unconditionally at launch; when the toggle is off, EventRouter silently drops events, and SceneRouter immediately sweeps that tool's bubbles with no pending decision (sessions holding a permission/askUser are kept until the next decision is settled, then cleared) |
-| BehaviorTab | 4 `PixelCard`s (General / Notch / Terminal / Diagnostics): the first two all `PixelToggle`, the last two `PixelSegmentedControl` | Notch section: `Show notch bar` is the master switch for the notch bar, `Show top bar on non-notch displays` only controls the fallback top bar on screens without a physical notch; `preferredTerminal` has 2 options, `logLevel` has 4 |
-| NotificationsTab | 2 `PixelCard`s (Banners all `PixelToggle` / Sound placeholder note) | |
+| BehaviorTab | A single Notch `PixelCard` with two `PixelToggle`s | `Show notch bar` is the master switch for the notch bar; `Show top bar on non-notch displays` only controls the fallback top bar on screens without a physical notch |
 | AboutTab | Centered `PixelCard`: project title + version + one-line description + feedback Link | |
 | Import sheet | Top `PixelCard` (theme name TextField) + a grid of 8 `PixelDropSlot`s (2 columns × 4 rows) + Cancel / Import buttons at the bottom | Missing-frame hint uses red (equivalent to `PetState.errorInterrupted.accentColor`) monospaced 11pt text |
 

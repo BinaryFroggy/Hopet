@@ -51,14 +51,10 @@ public struct PreferencesView: View {
             ThemesTab(themes: themes)
         case .appearance:
             AppearanceTab(configStore: configStore)
-        case .bindings:
-            BindingsTab(themes: themes)
         case .hooks:
             HooksTab(installer: hookInstaller, configStore: configStore)
         case .behavior:
             BehaviorTab()
-        case .notifications:
-            NotificationsTab()
         case .about:
             AboutTab()
         }
@@ -67,18 +63,16 @@ public struct PreferencesView: View {
 
 /// Tab identifier. Order matches the `PixelTabBar` rendering order. See preferences.md §2.
 enum PreferencesTab: String, CaseIterable, Hashable {
-    case overview, themes, appearance, bindings, hooks, behavior, notifications, about
+    case overview, themes, appearance, hooks, behavior, about
 
     var label: String {
         switch self {
-        case .overview:      return "Overview"
-        case .themes:        return "Themes"
-        case .appearance:    return "Appearance"
-        case .bindings:      return "Bindings"
-        case .hooks:         return "Hooks"
-        case .behavior:      return "Behavior"
-        case .notifications: return "Notifs"
-        case .about:         return "About"
+        case .overview:   return "Overview"
+        case .themes:     return "Themes"
+        case .appearance: return "Appearance"
+        case .hooks:      return "Hooks"
+        case .behavior:   return "Behavior"
+        case .about:      return "About"
         }
     }
 }

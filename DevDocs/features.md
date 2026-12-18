@@ -44,14 +44,14 @@
 | AskUserQuestion auto-expanding answer form (options + custom text + multiSelect) | ✅ hook replies with `updatedInput.answers`, works across all hosts | ✅ | ✅ |
 | ExitPlanMode plan-approval card (plan markdown + keep-planning feedback) | ✅ | ✅ | ✅ |
 | **Free-form typing in the bubble to inject messages** (on idle / any-state sessions) | ⛔ macOS has no clean, general injection path; see [architecture.md §12.5](./architecture.md#125-about-free-form-message-input-in-bubbles--a-feature-not-done-in-v01) | Evaluate PTY wrapper / IDE extension | TBD |
-| Preferences panel with 8 tabs (Overview / Themes / Appearance / Bindings / Hooks / Behavior / Notifs / About) | ✅ all implemented | ✅ | ✅ |
+| Preferences panel with 6 tabs (Overview / Themes / Appearance / Hooks / Behavior / About) | ✅ all implemented | ✅ | ✅ |
 | Theme system — built-in Hopi theme | ✅ | ✅ | ✅ |
 | Theme system — user custom themes (8 GIFs + manifest, automatic folder / `.zip` scan) | ✅ | ✅ | ✅ |
 | Theme system — `.hopettheme` zip distribution | ⛔ | ⛔ | ✅ with zip slip protection |
 | Theme switching (single global theme) | ✅ `HopetConfig.activeThemeId` | ✅ | ✅ |
 | Hook installation wizard + Doctor | ✅ | ✅ | ✅ |
 | Listener soft-mute toggle (hook files untouched, events dropped at runtime) | ✅ | ✅ | ✅ |
-| Notification Center banners | ⚠️ NotificationsTab only has placeholder toggles; UserNotifications not actually registered | ✅ wired up | ✅ + theme sounds |
+| Notification Center banners | ⛔ not implemented; UserNotifications not registered | ✅ wired up | ✅ + theme sounds |
 | Onboarding wizard + permission guidance | ⛔ | ✅ | ✅ |
 | Shortcut recording / global shortcuts | ⛔ | TBD | ✅ |
 | `hopet` CLI | ⛔ | ✅ | ✅ |
@@ -142,7 +142,7 @@ Hopet has **exactly one pet globally**, shared by all active sessions of all AI 
 #### 3.3.2 Position and Dragging
 
 - On launch, reads `lastPosition` from `config.json`; on first launch the pet defaults to the bottom right of the main screen
-- Long press for 0.2s to enter drag mode; on release it snaps to the nearest screen edge (snapping can be disabled)
+- Long press for 0.2s to enter drag mode; the pet stays where it is released (edge snapping is not implemented)
 - When the pet is dragged, **the session bubbles follow** (keeping the surrounding geometry)
 - When dragged off-screen it is automatically clamped back into the visible area
 
@@ -304,7 +304,7 @@ No hard limit — anything beyond the visible area scrolls. In practice more tha
 
 A custom-drawn `PixelTabBar` segmented control at the top (not the system `TabView`), with everything rendered on `PixelGridBackground`, in the same visual language as the pet bubbles / notch bar. See [preferences.md §11](./preferences.md) for the detailed pixel-art design.
 
-Tab order: **Overview · Themes · Appearance · Bindings · Hooks · Behavior · Notifs · About**.
+Tab order: **Overview · Themes · Appearance · Hooks · Behavior · About**.
 
 #### 3.6.1 Overview
 
@@ -320,32 +320,24 @@ Tab order: **Overview · Themes · Appearance · Bindings · Hooks · Behavior �
   - Theme name field + 8 `PixelDropSlot`s (ordered by `PetState.allCases`)
   - Or drag in a folder / `.zip`; `UserThemeImporter.DirectoryScan` automatically matches PetStates by filename and reports missing / duplicate / unrecognized files
 - User themes show a `[user]` badge; the built-in `hopi.default` has no Delete button
+- Apply writes the global theme to `HopetConfig.activeThemeId`. The pet is a single global instance, so there is one global theme and no per-tool binding
 
 #### 3.6.3 Appearance
 
 - Three-way `PixelSegmentedControl`: Light / Dark / System
 - Takes effect immediately (`NSApp.appearance = NSAppearance(named: ...)`), with the preference also written to `HopetConfig.appearance`
 
-#### 3.6.4 Bindings (Global Theme)
-
-- A single `PixelCard`: global theme `Picker(.menu)`, written to `HopetConfig.activeThemeId`
-- Since v0.x the pet is a single global instance, so there is only one global theme value — the table-style "bind per AI" has been dropped; if per-cwd / per-session theme switching is introduced in the future it will be modeled separately
-
-#### 3.6.5 Hooks
+#### 3.6.4 Hooks
 
 - One `PixelCard` per recognized AI tool: tool name + `Listening on/off` status + `PixelToggle` (soft mute)
 - The toggle does not touch hook files — they are written unconditionally at launch; off only makes EventRouter silently drop events and clears bubbles with no pending item
 - Bottom `PixelCard`: Doctor "Run" button + monospaced ScrollView showing the diagnostic output
 
-#### 3.6.6 Behavior
+#### 3.6.5 Behavior
 
-Four `PixelCard`s (General / Notch / Terminal / Diagnostics). The Notch section's `Show notch bar` shares `UserDefaults notch.enabled` with the identically named toggle in Overview and controls notch bar visibility in real time; `Show top bar on non-notch displays` writes `UserDefaults notch.fallbackBarEnabled` and only affects the fallback top bar on screens without a physical notch. The other Behavior items are still a preferences UI skeleton and are not all wired into the runtime.
+A single Notch `PixelCard`. Its `Show notch bar` shares `UserDefaults notch.enabled` with the identically named toggle in Overview and controls notch bar visibility in real time; `Show top bar on non-notch displays` writes `UserDefaults notch.fallbackBarEnabled` and only affects the fallback top bar on screens without a physical notch.
 
-#### 3.6.7 Notifications
-
-Two `PixelCard`s (Banners category toggles / Sound placeholder note). Currently only a UI placeholder; UserNotifications is not actually registered (to be wired up in v0.2).
-
-#### 3.6.8 About
+#### 3.6.6 About
 
 A centered `PixelCard`: project title + version + one-line description + feedback link.
 
@@ -498,7 +490,7 @@ The following UI visibility preferences are deliberately kept in `UserDefaults` 
 | `notch.enabled` | Bool | `true` | Single source of truth for Overview / Behavior Notch; `SceneRouter` shows/hides the notch bar in real time |
 | `notch.fallbackBarEnabled` | Bool | `false` | Toggle for the fallback top bar on displays without a physical notch; can only appear when `notch.enabled = true`; `SceneRouter` recomputes immediately on change |
 
-Other keys listed in earlier docs, such as `general.launchAtLogin` / `pet.maxConcurrent` / `bubble.preferredTerminal` / `notifications.*` / `advanced.logLevel`: BehaviorTab / NotificationsTab are currently only UI placeholder skeletons, **not all wired to runtime behavior, and not written to config.json**. These will be added to the HopetConfig schema when they actually land in v0.2.
+Other keys listed in earlier docs, such as `general.launchAtLogin` / `pet.snapToEdge` / `pet.maxConcurrent` / `bubble.preferredTerminal` / `bubble.recordPromptSummary` / `notifications.*` / `advanced.logLevel`, are not implemented and have no controls in Preferences. They will be added to the HopetConfig schema if they land.
 
 ---
 
@@ -549,7 +541,7 @@ The flow is a 5-step wizard:
 ### 8.2 Fallback When Permissions Are Missing
 
 - Permission / AskUserQuestion answering does not depend on any macOS permission (the hook channel is protocol-level)
-- Notification Center banners are not actually registered in v0.1 (NotificationsTab only has placeholder toggles)
+- Notification Center banners are not implemented in v0.1
 - The small red dot on the menu bar when any key permission is missing is planned for v0.2
 
 ---

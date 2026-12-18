@@ -31,10 +31,10 @@ In the table below, v0.1 means "must ship in the MVP"; v0.2+ means designed, wit
 | Built-in default Hopi theme | ✅ 8 states × 21 or 28 frames | ✅ |
 | User custom theme import (8 GIFs or a Codex pet sprite sheet + manifest, automatic scan of folder / `.zip`) | ✅ | ✅ |
 | `.hopettheme` zip distribution + zip slip protection | ⛔ | ⛔ v0.3+ |
-| Preferences panel (Overview / Themes / Appearance / Bindings / Hooks / Behavior / Notifs / About) | ✅ All 8 tabs implemented | ✅ |
+| Preferences panel (Overview / Themes / Appearance / Hooks / Behavior / About) | ✅ All 6 tabs implemented | ✅ |
 | Hook install wizard + Doctor | ✅ | ✅ |
 | Listener soft-mute toggle (leaves hook files untouched, drops events at runtime) | ✅ | ✅ |
-| Notification Center banners | ⚠️ The tab only has a placeholder toggle; UserNotifications is not registered | ✅ |
+| Notification Center banners | ⛔ Not implemented; UserNotifications is not registered | ✅ |
 | `hopet` CLI companion | — | ✅ |
 | Sparkle auto-update | — | ✅ |
 
@@ -131,7 +131,7 @@ flowchart TD
 | App entry / preferences panel / pet bubbles | **SwiftUI** (macOS 14+) | Declarative, compositional UI; the pixel-art look is provided consistently by the custom-drawn components in `Theme/PixelChrome.swift` / `Theme/PixelControls.swift`. |
 | Frame-by-frame pet rendering | **SwiftUI `Image` frame sequence + `TimelineView`** | The built-in Hopi theme is sliced into 7×N PNG frames by `scripts/build-pet-animation.py`; GIF user themes are decoded with `ImageIO`, preserving variable frame delays; Codex pets decode v1 1536×1872 or v2 1536×2288 PNG / WebP sprite sheets directly with `ImageIO`, cropping only the contiguous visible standard frames from left to right to avoid playing transparent trailing cells. **No dependency on SpriteKit / SKView** — frame sequences + pixel-art rendering make no use of its feature set, and it would add SKScene lifecycle and hit-test complexity with transparent NSPanel windows. |
 | Notch bar / pet window | **AppKit** (`NSPanel`, `NSWindow`) + embedded SwiftUI | Needs `.nonactivatingPanel`, custom window levels, and cross-Space behavior, which SwiftUI scenes cannot provide. |
-| IPC | **Network.framework** `NWListener` (Unix path) | Recommended by Apple, no third-party dependencies, built-in TLS (not needed here but available). |
+| IPC | BSD sockets (`AF_UNIX`) | No third-party dependencies; avoids Network.framework compatibility issues with Unix paths (see `SocketServer.swift`). |
 | Concurrency | **Swift Concurrency** + **Combine** for state broadcasting | Core components such as `SessionRegistry` / `PetAggregator` are marked `@MainActor`; UI subscriptions use Combine `PassthroughSubject` / `@Published`. |
 | Persistence | `JSONEncoder` + files | Only `~/.hopet/config.json` (preferences) and `~/.hopet/themes/<id>/manifest.json` (user theme metadata). Session state is not persisted (see §7.3). |
 | Theme archives | System `/usr/bin/ditto` (Process) | Invoked when automatically scanning user theme `.zip` files, avoiding a third-party SPM dependency. On macOS, `ditto -x -k` has more reliable zip compatibility than `/usr/bin/unzip` and handles macOS app packaging conventions (including `__MACOSX` resource forks). |
@@ -158,7 +158,7 @@ flowchart TD
 
 ### 4.4 Dependency List
 
-`Package.swift` still has an empty `dependencies: []`. Both Hopet and hopet-emit depend only on system frameworks (AppKit / SwiftUI / Combine / Network / UserNotifications / ImageIO). Zip extraction uses a `/usr/bin/ditto` child process and theme previews use `ImageIO`; neither ZIPFoundation nor Sparkle is introduced — zero dependencies is a hard constraint for v0.1, and any new dependency must be justified in the PR description and approved by a human (see AGENTS.md §3).
+`Package.swift` still has an empty `dependencies: []`. Both Hopet and hopet-emit depend only on system frameworks (AppKit / SwiftUI / Combine / UserNotifications / ImageIO). Zip extraction uses a `/usr/bin/ditto` child process and theme previews use `ImageIO`; neither ZIPFoundation nor Sparkle is introduced — zero dependencies is a hard constraint for v0.1, and any new dependency must be justified in the PR description and approved by a human (see AGENTS.md §3).
 
 ---
 
@@ -237,12 +237,12 @@ flowchart LR
 
 ### 5.5 Panel/ (preferences panel)
 
-Actual tabs: `Overview · Themes · Appearance · Bindings · Hooks · Behavior · Notifs · About` (order per preferences.md §2).
+Actual tabs: `Overview · Themes · Appearance · Hooks · Behavior · About` (order per preferences.md §2).
 
 - `PreferencesWindowController` — window + SwiftUI HostingController
 - `PreferencesView` — root view, custom-drawn `PixelTabBar` + content area
 - `PreferencesPaneScaffold` — common shell for each tab (title, padding, `PixelGridBackground` passthrough)
-- `OverviewTab` / `ThemesTab` / `AppearanceTab` / `BindingsTab` / `HooksTab` / `BehaviorTab` / `NotificationsTab` / `AboutTab`
+- `OverviewTab` / `ThemesTab` / `AppearanceTab` / `HooksTab` / `BehaviorTab` / `AboutTab`
 
 ### 5.6 Theme/ (themes)
 
@@ -814,7 +814,7 @@ None of these are in the current v0.1/v0.2 scope.
 | Data | Leaves the machine? |
 | --- | --- |
 | Session metadata (sessionId / cwd / timestamps) | No |
-| User prompt content | No (only a 256-char summary of the latest prompt is kept for the bubble tooltip; can be disabled in preferences) |
+| User prompt content | No (only a 256-char summary of the latest prompt is kept for the bubble tooltip) |
 | Theme resources | No (local only in v0.1) |
 | Crash logs | No (not reported in v0.1; kept locally in `~/.hopet/logs/`) |
 
@@ -827,12 +827,12 @@ The raw JSON of hook input may contain sensitive data such as the **full prompt,
 | Full hook payload (stdin) | ✅ Temporarily | ❌ |
 | `tool_input.command / file_path` truncated to 256 chars | ✅ | ⚠️ Only at debug log level, and only if the user explicitly enables it in Behavior |
 | `tool_response` | ✅ Temporarily (only for notch bar text) | ❌ |
-| `lastPromptSnippet` 256 chars | ✅ | ✅ Written to `state/sessions.json`; can be disabled in preferences |
+| `lastPromptSnippet` 256 chars | ✅ | ❌ Kept in memory only; sessions are not persisted (see §7.3) |
 | Full prompt | ✅ Temporarily (only for injecting into the session, v0.2) | ❌ |
 
 **Default logs record only**: `event_kind`, the first 8 characters of `sessionId` as a short id, `tool`, `timestamp`, error type, error code. **Message bodies are not logged**.
 
-Debug logs (`advanced.logLevel = debug`) may record a truncated subset of payload fields; the menu bar must show a red debug badge to warn the user that sensitive data is currently being recorded.
+Debug logs, if a user-facing log level is added later, may record a truncated subset of payload fields; the menu bar must show a red debug badge to warn the user that sensitive data is currently being recorded.
 
 ### 10.4 Permissions
 
@@ -892,7 +892,7 @@ The SpriteKit implementation is `SpriteKitPetRenderer`; `Live2DPetRenderer` and 
 
 ### 12.3 Reserved for Cloud Sync
 
-- `bindings.json` and theme packages are all self-contained files; in v0.3 they can simply be synced via iCloud Drive or a user-specified sync directory.
+- `config.json` and theme packages are all self-contained files; in v0.3 they can simply be synced via iCloud Drive or a user-specified sync directory.
 - Session state is not synced (it is runtime data).
 
 ### 12.4 Session Bubble Layout Algorithm
@@ -973,7 +973,7 @@ Both are left for evaluation in later versions. The v0.1 boundary is clear:
 - [x] **PermissionRequest bubble decisions**: Allow / Deny / Ask (synchronous reply over the hook socket)
 - [x] **AskUserQuestion bubble answers**: option buttons + custom text + multiSelect set (hook reply carries `updatedInput.answers`)
 - [x] **ExitPlanMode bubble plan-approval**: plan markdown display + Approve / keep planning (custom feedback as the deny reason)
-- [x] Preferences panel with 8 tabs: Overview / Themes / Appearance / Bindings / Hooks / Behavior / Notifs / About
+- [x] Preferences panel with 6 tabs: Overview / Themes / Appearance / Hooks / Behavior / About
 - [x] HopetConfig persistence (version / appearance / activeThemeId / listeners)
 - [x] User theme import (manifest.json + 8 GIFs; supports automatic scanning of folders / `.zip`)
 - [x] Pixel-art visual system (PixelChrome / PixelPalette / PixelTabBar / PixelToggle / PixelSegmentedControl / PixelDropSlot / PixelScrollThumb / PixelGridBackground)
@@ -983,7 +983,7 @@ Both are left for evaluation in later versions. The v0.1 boundary is clear:
 **Not yet delivered in v0.1 (does not block release, but recorded)**:
 
 - ⛔ Onboarding wizard (planned in features.md §8.1, not implemented)
-- ⛔ Notification Center banners (NotificationsTab currently only has a placeholder toggle; UserNotifications is not actually registered)
+- ⛔ Notification Center banners (UserNotifications is not registered)
 - ⛔ Shortcut recording / global shortcuts (features.md §7)
 - ⛔ Session recovery on app restart (explicitly abandoned, see §7.3)
 
