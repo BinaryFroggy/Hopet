@@ -37,7 +37,7 @@ public struct PetStageView: View {
     private static let defaultBubbleHeight: CGFloat = 76
     /// Conservative estimated height of expanded cards. When a pending first appears, the ScrollView still holds the old default height,
     /// so these hints must expand the viewport first; the next GeometryReader pass then measures the real height.
-    private static let permissionBubbleHeight: CGFloat = 260
+    private static let permissionBubbleHeight: CGFloat = 340
     private static let planApprovalBubbleHeight: CGFloat = 430
     private static let askUserBubbleHeight: CGFloat = 390
     private static let legacyQuestionBubbleHeight: CGFloat = 120

@@ -183,7 +183,7 @@ Main sessions of the Codex VSCode / Cursor extension do not trigger `~/.codex/ho
 When Claude triggers the `PermissionRequest` hook (e.g., to run a tool that needs permission, such as Bash/Edit):
 
 1. hopet-emit forwards the request to Hopet over the socket; **the Claude process is suspended waiting for the response** (30s timeout)
-2. That session's bubble **automatically expands from its surrounding state** into a 360×160 decision card showing the tool name + a command/path preview
+2. That session's bubble **automatically expands from its surrounding state** into a decision card showing the tool name + the tool input. The input is read from the full nested `tool_input` (never the 256-char flat keys), is not line-limited or truncated, and scrolls inside a capped, selectable monospaced block. Control characters are made visible: newline → `⏎` + line break, tab → `⇥`, and other control / invisible format characters (bidi overrides and isolates, zero-width characters, BOM) → `\u{XXXX}` tokens (`VisibleText.escape`)
 3. The user clicks **Allow** / **Deny** / **Handoff**
 4. The decision is written back over the same suspended socket: `{ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": { "behavior": "allow"|"deny" } } }`
 5. Claude receives the decision and continues its tool-call loop; if "hand off to terminal" is chosen, `{}` is returned and Claude falls back to its own TUI prompt

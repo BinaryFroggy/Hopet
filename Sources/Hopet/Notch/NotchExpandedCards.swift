@@ -51,7 +51,7 @@ struct NotchPermissionCard: View {
     let onClose: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 8) {
             NotchCardHeader(
                 accent: .orange,
                 title: "Permission · \(pending.toolName)",
@@ -59,13 +59,11 @@ struct NotchPermissionCard: View {
                 onClose: onClose
             )
 
-            if let cmd = pending.command, !cmd.isEmpty {
-                NotchCommandPreview(label: "Command", text: cmd)
-            } else if let path = pending.filePath, !path.isEmpty {
-                NotchCommandPreview(label: "File", text: path)
+            if pending.details.isEmpty {
+                Spacer(minLength: 0)
+            } else {
+                NotchPermissionDetails(details: pending.details)
             }
-
-            Spacer(minLength: 0)
 
             HStack(spacing: 10) {
                 Button("Deny") { onResolve("deny", nil) }
@@ -418,27 +416,33 @@ private struct NotchDetailBlock: View {
     }
 }
 
-/// Command / file path preview block. Monospaced font with a translucent stroke, so long commands don't distort the default font layout.
-private struct NotchCommandPreview: View {
-    let label: String
-    let text: String
+/// Permission input blocks. Never line-limited or truncated, since Allow approves the whole input;
+/// they fill the card's remaining height and scroll inside it.
+private struct NotchPermissionDetails: View {
+    let details: [PermissionDetail]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.55))
-            Text(text)
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.88))
-                .lineLimit(3)
-                .truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.white.opacity(0.06))
-                )
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(details.enumerated()), id: \.offset) { _, detail in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(detail.label)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.55))
+                        Text(detail.text)
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.88))
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(Color.white.opacity(0.06))
+                            )
+                    }
+                }
+            }
         }
     }
 }

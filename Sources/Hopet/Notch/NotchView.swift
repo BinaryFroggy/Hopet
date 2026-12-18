@@ -213,7 +213,7 @@ public struct NotchView: View {
         let cardMaxHeight = max(0, contentMaxHeight - expandedControlInset)
         let raw: CGFloat = switch reason {
         case .permission:
-            min(176, cardMaxHeight)
+            min(260, cardMaxHeight)
         case .planApproval:
             cardMaxHeight
         case .askUser:

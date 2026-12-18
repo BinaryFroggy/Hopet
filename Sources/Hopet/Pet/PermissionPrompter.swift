@@ -30,14 +30,16 @@ public final class PermissionPrompter {
         }
 
         let toolName = event.stringValue(forKey: "tool_name") ?? "Unknown"
-        let command  = event.stringValue(forKey: "tool_input.command")
-        let filePath = event.stringValue(forKey: "tool_input.file_path")
+        // Read the nested tool_input, not the flat "tool_input.*" keys: hopet-emit cuts those at 256 chars,
+        // and Allow approves the full input.
+        let toolInput = (event.anyValue(forKey: "tool_input") as? [String: Any]) ?? [:]
+        let details = PermissionDetails.make(toolName: toolName, toolInput: toolInput)
         // ExitPlanMode uses the generic permission_ask hook, but its tool_input carries the whole plan markdown.
         // Trim + truncate once here: avoids rescanning multi-KB text on every 1Hz bubble re-render,
         // and the 16 KiB cap guards against abnormally long payloads (IPC frames allow 1 MiB, but the display box can't fit that).
         let plan: String? = {
             guard toolName == PendingPermission.exitPlanModeTool,
-                  let raw = event.stringValue(forKey: "tool_input.plan") else { return nil }
+                  let raw = toolInput["plan"] as? String else { return nil }
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return nil }
             return String(trimmed.prefix(16_384))
@@ -48,8 +50,7 @@ public final class PermissionPrompter {
             s.pendingPermission = PendingPermission(
                 requestId: requestId,
                 toolName: toolName,
-                command: command,
-                filePath: filePath,
+                details: details,
                 plan: plan
             )
         }

@@ -14,22 +14,20 @@ public struct PendingPermission: Codable, Sendable, Hashable {
 
     public let requestId: String
     public let toolName: String
-    public let command: String?
-    public let filePath: String?
+    /// Escaped, labeled blocks shown in the card; built once at enqueue from the full tool_input.
+    public let details: [PermissionDetail]
     /// Only set for ExitPlanMode; carries the trimmed/truncated plan markdown body.
     public let plan: String?
 
     public init(
         requestId: String,
         toolName: String,
-        command: String? = nil,
-        filePath: String? = nil,
+        details: [PermissionDetail] = [],
         plan: String? = nil
     ) {
         self.requestId = requestId
         self.toolName = toolName
-        self.command = command
-        self.filePath = filePath
+        self.details = details
         self.plan = plan
     }
 

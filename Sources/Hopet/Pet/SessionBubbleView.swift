@@ -211,28 +211,27 @@ public struct SessionBubbleView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.primary)
 
-            // Details: command / filePath
-            if let cmd = pp.command {
+            // Details: never line-limited, since Allow approves the whole input; long input scrolls inside a capped block.
+            if !pp.details.isEmpty {
                 detailBlock {
-                    Text(cmd)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.primary)
-                        .lineLimit(4)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array(pp.details.enumerated()), id: \.offset) { _, detail in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(detail.label)
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                    Text(detail.text)
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundStyle(.primary)
+                                        .textSelection(.enabled)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            } else if let fp = pp.filePath {
-                detailBlock {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Image(systemName: "doc.text")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                        Text(fp)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(.primary)
-                            .lineLimit(2)
-                            .truncationMode(.middle)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .frame(maxHeight: 180)
                 }
             }
 
