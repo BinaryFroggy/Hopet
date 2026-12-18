@@ -64,7 +64,7 @@ let args = parseArgs(CommandLine.arguments)
 
 if args.help {
     let text = """
-    Usage: hopet-emit --tool <claude-code|codex|custom> --event <kind>
+    Usage: hopet-emit --tool <claude-code|custom> --event <kind>
                        [--require <field>=<value>] [--exclude <field>=<value>]
                        [--session-id <id>]
                        < hook_payload.json
@@ -98,26 +98,6 @@ if stdinData.isEmpty {
     hookJson = obj
 } else {
     hookJson = [:]
-}
-
-// MARK: - Codex rollout filename parsing
-//
-// Codex persists sessions to `~/.codex/sessions/.../rollout-<iso>-<uuid>.jsonl`, and the hook payload's
-// `transcript_path` is that path. The session_id field is often empty, but the UUID in the filename is stable and unique.
-// Extract the UUID as a fallback sessionId so EventRouter doesn't drop anon-XXXX as a subagent.
-private let codexRolloutUuidRegex: NSRegularExpression = {
-    let pattern = "rollout-.+-([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\\.jsonl$"
-    return try! NSRegularExpression(pattern: pattern)
-}()
-
-func extractCodexSessionUuid(fromTranscriptPath path: String) -> String? {
-    let fileName = (path as NSString).lastPathComponent
-    let range = NSRange(fileName.startIndex..., in: fileName)
-    guard let match = codexRolloutUuidRegex.firstMatch(in: fileName, range: range),
-          match.numberOfRanges >= 2,
-          let r = Range(match.range(at: 1), in: fileName)
-    else { return nil }
-    return String(fileName[r])
 }
 
 // MARK: - Field path lookup (dotted path)
@@ -168,26 +148,6 @@ for (k, v) in args.requires {
 }
 for (k, v) in args.excludes {
     if stringify(value(at: k, in: hookJson)) == v { exit(0) }
-}
-
-// MARK: - Codex recursion guard / session_id fallback
-//
-// Codex's Stop hook has the same self-recursion guard flag as Claude: when this hook was triggered with stop_hook_active=true,
-// it must exit silently, otherwise it recurses infinitely.
-//
-// Codex also often sends an empty session_id; the real value has to be extracted from transcript_path, whose filename looks like
-// `rollout-<isoDateUtc>-<uuid>.jsonl`. Once the uuid is found, write it back to hookJson.session_id
-// so the generic sessionId resolution below naturally takes the highest-priority branch.
-if toolRaw == "codex" {
-    if let active = value(at: "stop_hook_active", in: hookJson) as? Bool, active {
-        exit(0)
-    }
-    let existingSid = stringify(value(at: "session_id", in: hookJson)) ?? ""
-    if existingSid.isEmpty,
-       let tp = stringify(value(at: "transcript_path", in: hookJson)),
-       let uuid = extractCodexSessionUuid(fromTranscriptPath: tp) {
-        hookJson["session_id"] = "codex-\(uuid)"
-    }
 }
 
 // MARK: - Build StateEvent payload (whitelist fields only)
@@ -333,71 +293,7 @@ func lastAssistantText(fromTranscriptAt path: String) -> String? {
     return nil
 }
 
-/// The Codex transcript format differs from Claude's (see comments in the parser below). Scans backwards
-/// for the last assistant message with `phase == "final_answer"` and concatenates all
-/// `output_text` blocks; hitting a user line (real user prompt) returns nil early so the caller retries.
-func lastCodexAssistantText(fromTranscriptAt path: String) -> String? {
-    guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
-    defer { try? handle.close() }
-
-    let size: UInt64
-    do { size = try handle.seekToEnd() } catch { return nil }
-    let readLen = Int(min(UInt64(transcriptTailBudget), size))
-    let startOffset = size - UInt64(readLen)
-    do { try handle.seek(toOffset: startOffset) } catch { return nil }
-    guard let data = try? handle.read(upToCount: readLen),
-          let raw = String(data: data, encoding: .utf8) else { return nil }
-
-    let text: Substring
-    if startOffset > 0, let firstNewline = raw.firstIndex(of: "\n") {
-        text = raw[raw.index(after: firstNewline)...]
-    } else {
-        text = Substring(raw)
-    }
-
-    // Example Codex `rollout-*.jsonl` line shapes:
-    //   { "timestamp": ..., "type": "response_item",
-    //     "payload": { "type": "message", "role": "assistant",
-    //                  "content": [{ "type": "output_text", "text": "..." }],
-    //                  "phase": "final_answer" } }
-    //   { "type": "event_msg", "payload": { "type": "task_started", ... } }
-    //   { "type": "response_item",
-    //     "payload": { "type": "message", "role": "user", "content": [...] } }
-    //
-    // Scan termination:
-    //   - payload.role=="assistant" && payload.phase=="final_answer": return that line's text.
-    //   - response_item with payload.role=="user": this turn's final_answer isn't flushed yet; return nil immediately so the caller retries.
-    //   - event_msg / intermediate messages (including reasoning / tool_call): skip.
-    let lines = text.split(separator: "\n", omittingEmptySubsequences: true)
-    for line in lines.reversed() {
-        guard let lineData = line.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any]
-        else { continue }
-        guard (obj["type"] as? String) == "response_item",
-              let payload = obj["payload"] as? [String: Any],
-              (payload["type"] as? String) == "message"
-        else { continue }
-        let role = payload["role"] as? String
-        if role == "user" {
-            // Real user prompt line (Codex never uses tool_result in the user slot): this turn's final hasn't arrived.
-            return nil
-        }
-        guard role == "assistant" else { continue }
-        guard (payload["phase"] as? String) == "final_answer" else { continue }
-        guard let content = payload["content"] as? [[String: Any]] else { continue }
-        var pieces: [String] = []
-        for block in content {
-            guard (block["type"] as? String) == "output_text",
-                  let t = block["text"] as? String else { continue }
-            pieces.append(t)
-        }
-        let joined = pieces.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        if !joined.isEmpty { return joined }
-    }
-    return nil
-}
-
-/// Waits until the transcript has this turn's end_turn / final_answer line, then extracts the assistant text.
+/// Waits until the transcript has this turn's end_turn line, then extracts the assistant text.
 ///
 /// There's a millisecond (even second) lag between the Stop hook firing and the file flush, and it drifts with disk IO,
 /// CLI version and system load. Fixed-interval polling is unreliable, so we watch file writes with fsevents,
@@ -411,9 +307,9 @@ func lastCodexAssistantText(fromTranscriptAt path: String) -> String? {
 ///    than hanging the Stop hook.
 ///
 /// The event handler and catch-up read run on the same serial queue, and the settled flag is only modified
-/// on that queue, so no extra lock is needed. `parser` is one of the Claude / Codex specific synchronous parsers.
-func waitForLastAssistantText(transcriptPath: String, timeout: TimeInterval, parser: @escaping (String) -> String?) -> String? {
-    if let found = parser(transcriptPath) {
+/// on that queue, so no extra lock is needed.
+func waitForLastAssistantText(transcriptPath: String, timeout: TimeInterval) -> String? {
+    if let found = lastAssistantText(fromTranscriptAt: transcriptPath) {
         return found
     }
 
@@ -432,7 +328,7 @@ func waitForLastAssistantText(transcriptPath: String, timeout: TimeInterval, par
 
     let tryReadAndSignal: () -> Void = {
         if settled { return }
-        if let found = parser(transcriptPath) {
+        if let found = lastAssistantText(fromTranscriptAt: transcriptPath) {
             result = found
             settled = true
             sem.signal()
@@ -457,10 +353,7 @@ if eventRaw == "stop" {
     if (raw ?? "").isEmpty,
        let tp = stringify(value(at: "transcript_path", in: hookJson)),
        !tp.isEmpty {
-        let parser: (String) -> String? = toolRaw == "codex"
-            ? lastCodexAssistantText(fromTranscriptAt:)
-            : lastAssistantText(fromTranscriptAt:)
-        raw = waitForLastAssistantText(transcriptPath: tp, timeout: 5.0, parser: parser)
+        raw = waitForLastAssistantText(transcriptPath: tp, timeout: 5.0)
     }
     if var msg = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !msg.isEmpty {
         // Collapse multiple lines into a single space: the UI's second line shows only the opening, so newlines wasting display length isn't worth it.

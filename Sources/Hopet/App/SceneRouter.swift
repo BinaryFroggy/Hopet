@@ -14,7 +14,6 @@ public final class SceneRouter {
     private let thinkingTimer: ThinkingTimer
     private let decayTimer: CompletedDecayTimer
     private let permissionPrompter: PermissionPrompter
-    private let codexVscodeWatcher: CodexVscodeSessionWatcher
     private var router: EventRouter
     private var server: SocketServer?
     private var configCancellables: Set<AnyCancellable> = []
@@ -48,7 +47,6 @@ public final class SceneRouter {
             }
         )
         self.router = eventRouter
-        self.codexVscodeWatcher = CodexVscodeSessionWatcher(router: eventRouter)
 
         self.petWindowController = PetWindowController(
             registry: registry,
@@ -114,8 +112,8 @@ public final class SceneRouter {
                 .sink { [weak self] _ in
                     guard let self else { return }
                     let listeners = self.configStore.current.listeners
-                    // With both listeners on, nobody is muted; skip scanning activeSessions.
-                    guard !listeners.claudeCode || !listeners.codex else { return }
+                    // With the listener on, nobody is muted; skip scanning activeSessions.
+                    guard !listeners.claudeCode else { return }
                     self.enforceListenerMute(listeners: listeners)
                 }
                 .store(in: &configCancellables)
@@ -129,7 +127,6 @@ public final class SceneRouter {
 
             thinkingTimer.start()
             decayTimer.start()
-            codexVscodeWatcher.start()
             wirePetVisibility()
             wireNotchVisibility()
             HopetLog.info("Hopet booted.")
@@ -143,7 +140,6 @@ public final class SceneRouter {
     public func shutdown() {
         thinkingTimer.stop()
         decayTimer.stop()
-        codexVscodeWatcher.stop()
         notchController.hide()
         server?.stop()
     }

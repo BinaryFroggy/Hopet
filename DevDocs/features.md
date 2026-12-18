@@ -10,7 +10,7 @@
 
 ### 1.1 Core Users
 
-- **AI Pair Programmer**: developers who work with Claude Code / Codex for long stretches, often with multiple terminals and multiple sessions open.
+- **AI Pair Programmer**: developers who work with Claude Code for long stretches, often with multiple terminals and multiple sessions open.
 - **Side-by-Side Worker**: while working in an IDE or browser, the AI session window is hidden; they want to know the AI's status without switching windows.
 - **Ritual Enthusiast**: developers who enjoy desktop companions and treat decorating their tools as part of their work ritual.
 
@@ -20,8 +20,8 @@
 | --- | --- | --- |
 | The AI is running a long task while the user reads docs | Keeps switching back to the terminal to check progress | The pet keeps playing the "responding" animation; on completion it plays the "completed" animation and can show a notification |
 | The AI asks the user via AskUserQuestion | The user doesn't notice the terminal has stopped and is waiting | The pet switches to the dedicated "asking" animation + notch bar text reminder + (optional) notification |
-| Permission confirmation needed (Bash/Edit) | Long tasks interleave many permission prompts that are easy to miss | Hook-backed CLI sessions switch to the "permission request" animation and show a decision card; Codex VSCode / Cursor extension approvals still use the extension's own UI |
-| Multiple concurrent sessions (`cc-1` / `cc-2` / codex) | Unclear which one is running and which one is stuck | Each session gets its own bubble, positioned without overlap |
+| Permission confirmation needed (Bash/Edit) | Long tasks interleave many permission prompts that are easy to miss | Hook-backed CLI sessions switch to the "permission request" animation and show a decision card |
+| Multiple concurrent sessions (`cc-1` / `cc-2`) | Unclear which one is running and which one is stuck | Each session gets its own bubble, positioned without overlap |
 
 ---
 
@@ -32,8 +32,6 @@
 | Module | v0.1 | v0.2 | v0.3 |
 | --- | --- | --- | --- |
 | State-aware animations (Claude Code, idle / responding / thinking / tool-use / permission-prompt / ask-user / completed) | ✅ including ask-user (routed via the AskUserQuestion tool) | ✅ | ✅ |
-| State-aware animations (Codex CLI 0.129+, no ask-user or error-interrupted) | ✅ full lifecycle via 6 hooks (`~/.codex/hooks.json`) | ✅ | ✅ |
-| State-aware animations (Codex VSCode / Cursor extension) | ✅ read-only local rollout; session / responding / tool / completed states; does not take over extension permission approvals | ✅ | ✅ |
 | Event source for the `error-interrupted` state | ⛔ enum value kept, but `PostToolUseFailure` is too routine and has been disabled; see [hooks-and-priority.md §1.1 note 2](./hooks-and-priority.md#11-subscribed-claude-code-hooks) | Depends on a real "session-level error" event appearing in the future | TBD |
 | Notch display Dynamic Notch | ✅ three states: collapsed / expanded / fullBubble | ✅ | ✅ |
 | Top floating bar fallback (Macs without a notch, `notch.fallbackBarEnabled`) | ✅ | ✅ | ✅ |
@@ -82,10 +80,10 @@ Complete mapping of the eight states (using the built-in "Hopi" baby seal theme 
 | **P0** | `ask-user` | Claude `PreToolUse` hook (`tool_name == AskUserQuestion`, fire-and-forget so the UI can show early) + `PermissionRequest` hook (same call, carries `requestId`, held until the user answers) | Tilts head + holds up a question-mark sign with both flippers | `❓ Waiting for your answer` | ⛔ banner placeholder | ✅ + that session's bubble auto-expands into a dialog bubble |
 | **P1** | `permission-prompt` | Claude `PermissionRequest` hook (the Notification compatibility fallback was removed to avoid double delivery) | Rears up alertly, eyes wide + flashing red exclamation mark | `⚠️ Permission needed` | ⛔ banner placeholder | ✅ |
 | **P2** | `error-interrupted` | **Currently no event source** — on Claude, `PostToolUseFailure` is too routine (non-zero exits from commands like `grep` / `head`), so it now only triggers `cancelPending` without changing state. The enum value is kept | Slumps into a limp mochi blob + small lightning bolt | `Interrupted` | Configurable | ⛔ (enum usable, but never triggered) |
-| **P3** | `tool-use` | Claude `PreToolUse` hook (`tool_name != AskUserQuestion`), same for Codex | Wears round glasses and flips through a book / tool icons float beside its flipper | `Running tool…` | — | ✅ |
+| **P3** | `tool-use` | Claude `PreToolUse` hook (`tool_name != AskUserQuestion`) | Wears round glasses and flips through a book / tool icons float beside its flipper | `Running tool…` | — | ✅ |
 | **P4** | `thinking` | responding lasts ≥ 8 s (actively decided by `ThinkingTimer`, no corresponding hook) | Rests chin on a front flipper, ellipsis bubble blinking above its head | `Thinking deeply…` | — | ✅ |
-| **P5** | `responding` | Claude `UserPromptSubmit` hook, same for Codex | Both front flippers alternately tap a tiny keyboard | `Responding…` | — | ✅ |
-| **P6** | `completed` | Claude `Stop` hook, same for Codex | Happily claps flippers + small hop (non-looping, 1 s) | `Done ✓` | Configurable | ✅ |
+| **P5** | `responding` | Claude `UserPromptSubmit` hook | Both front flippers alternately tap a tiny keyboard | `Responding…` | — | ✅ |
+| **P6** | `completed` | Claude `Stop` hook | Happily claps flippers + small hop (non-looping, 1 s) | `Done ✓` | Configurable | ✅ |
 | **P7** | `idle` | No active session / 2 s after completed (`CompletedDecayTimer`) | Lies propped up, blinking, body rising and falling with its breath, occasionally flapping its short tail flipper | `Idle` | — | ✅ |
 
 **Aggregation rule**: the pet shows the **highest-priority** state among all active sessions (across all AI tools) (authoritative definition in [hooks-and-priority.md §2](./hooks-and-priority.md#2-petstate-priority)). Hopet has exactly one pet globally; it does not multiply with the number of sessions or tools. **The leader session's bubble border is highlighted**, so users can see at a glance which session the current pet state comes from.
@@ -132,7 +130,7 @@ Visual presentation of each state:
 
 ### 3.3 The Desktop Pet Itself
 
-Hopet has **exactly one pet globally**, shared by all active sessions of all AI tools (Claude / Codex / others in the future). Pet state = the state of the highest-priority session among all active sessions (see [hooks-and-priority.md §2-3](./hooks-and-priority.md#2-petstate-priority) for the aggregation rules).
+Hopet has **exactly one pet globally**, shared by all active sessions of all AI tools (Claude / others in the future). Pet state = the state of the highest-priority session among all active sessions (see [hooks-and-priority.md §2-3](./hooks-and-priority.md#2-petstate-priority) for the aggregation rules).
 
 #### 3.3.1 Window Behavior
 
@@ -174,9 +172,7 @@ v0.1 has only two user input entry points, both built on the premise of **Claude
 | **PermissionRequest auto-expand** (Claude-initiated) | Answer whether a tool call is allowed | §3.4.1 |
 | **AskUserQuestion auto-expand** (Claude-initiated) | Answer Claude's question | §3.4.2 |
 
-How to start a new session: users run `claude` / `codex` as usual in their own terminal / Cursor / VS Code / IDE-embedded terminal; Hopet detects it automatically via hooks, and a new bubble appears with the SessionStart event.
-
-Main sessions of the Codex VSCode / Cursor extension do not trigger `~/.codex/hooks.json`; Hopet detects their state read-only through a local rollout watcher. This path has no synchronous approval reply, so permission approvals raised by the extension do not show a Hopet decision card.
+How to start a new session: users run `claude` as usual in their own terminal / Cursor / VS Code / IDE-embedded terminal; Hopet detects it automatically via hooks, and a new bubble appears with the SessionStart event.
 
 #### 3.4.1 PermissionRequest Auto-Expand
 
@@ -189,8 +185,6 @@ When Claude triggers the `PermissionRequest` hook (e.g., to run a tool that need
 5. Claude receives the decision and continues its tool-call loop; if "hand off to terminal" is chosen, `{}` is returned and Claude falls back to its own TUI prompt
 
 Works across all hosts — iTerm / Apple Terminal / VS Code / Cursor embedded terminals / Ghostty / Warp, etc. — because this path is protocol-level and unrelated to terminal injection.
-
-Approval prompts from the Codex VSCode / Cursor extension itself do not go through this hook socket; Hopet does not take over their Allow / Deny / Handoff, and during approval it shows at most the ordinary tool execution state.
 
 #### 3.4.2 AskUserQuestion Auto-Expand
 
@@ -495,7 +489,6 @@ The actual on-disk schema lives in `Sources/Hopet/Core/HopetConfig.swift`, consi
 | `appearance` | Enum | `system` | `light` / `dark` / `system`; switching takes effect immediately (`NSApp.appearance`) |
 | `activeThemeId` | String | `hopi.default` | Current theme id; if at launch it points to a nonexistent theme (after the user deletes its directory), falls back to `hopi.default` and writes it back |
 | `listeners.claudeCode` | Bool | `true` | Claude Code listener soft mute; when off, EventRouter silently drops events and SceneRouter clears bubbles with no pending item; hook files are untouched |
-| `listeners.codex` | Bool | `true` | Codex CLI listener soft mute; same meaning as above |
 
 The following UI visibility preferences are deliberately kept in `UserDefaults` and not in `~/.hopet/config.json`:
 
@@ -548,7 +541,7 @@ Regardless of global shortcut status, the menu bar icon is always a 100% reachab
 The flow is a 5-step wizard:
 
 1. **Welcome** — a short animation demoing one complete state flow
-2. **Choose default AI tools** — Claude Code / Codex (multiple selection allowed)
+2. **Choose default AI tools** — Claude Code
 3. **Install Hooks** — one-click install, with manual instructions on failure
 4. **Grant permissions** (requested as needed): Notifications (recommended)
 5. **Done** — shows the first pet and triggers one `completed` animation as a welcome
@@ -593,7 +586,7 @@ The flow is a 5-step wizard:
 
 The full scope of v0.2 / v0.3 is maintained in [architecture.md §13](./architecture.md#13-milestone-roadmap) and is not repeated here. Key expectations from the user's perspective:
 
-- **v0.2**: in-place input for externally launched sessions (Accessibility path); first batch of third-party theme imports; fine-grained Codex states; auto-update and sound feedback
+- **v0.2**: in-place input for externally launched sessions (Accessibility path); first batch of third-party theme imports; auto-update and sound feedback
 - **v0.3**: theme author toolchain and docs; customizable "state → animation" mapping; multiple displays; iCloud preference sync
 
 ### Long-Term Vision (v1.0+)

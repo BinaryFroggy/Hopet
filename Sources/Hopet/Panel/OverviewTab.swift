@@ -32,7 +32,7 @@ struct OverviewTab: View {
                         .font(.system(size: 12, weight: .semibold, design: .monospaced))
 
                     if registry.sessions.isEmpty {
-                        Text("No active sessions yet. Trigger a Claude Code or Codex run to see one here.")
+                        Text("No active sessions yet. Trigger a Claude Code run to see one here.")
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(.secondary)
                             .padding(.vertical, 4)

@@ -6,8 +6,7 @@
 
 <p align="center">
   A macOS desktop AI pet that shows what your
-  <a href="https://claude.com/claude-code">Claude Code</a> and
-  <a href="https://github.com/openai/codex">Codex CLI</a> agents are doing:
+  <a href="https://claude.com/claude-code">Claude Code</a> agents are doing:
   thinking, running tools, waiting for confirmation, asking for permission,
   or wrapping up, all through animations and speech bubbles so you can keep
   track without switching back to the terminal.
@@ -28,7 +27,7 @@
 ## About
 
 Hopet is a desktop AI coding companion for macOS that turns the live
-session state of Claude Code / Codex CLI into something you can actually
+session state of Claude Code into something you can actually
 see: thinking, calling tools, awaiting confirmation, requesting
 permission, completing, or failing — every transition is expressed
 through pet animations, inline bubbles, and the Dynamic Notch / top
@@ -49,21 +48,19 @@ a name and eight GIFs, or import a Codex pet folder or ZIP archive directly.
 
 ## Supported AI tools
 
-Hopet works through the lifecycle hooks of the agent CLIs, so the
-following four entry points are covered:
+Hopet works through the Claude Code lifecycle hooks, so the following
+entry points are covered:
 
 - **Claude Code** — the `claude` CLI in any terminal
 - **Claude Code for VS Code** — the official VS Code extension
-- **Codex CLI** — the `codex` CLI in any terminal
-- **Codex VS Code Extension** — the official VS Code extension
 
-Because everything runs through the same `~/.claude/settings.json` and
-`~/.codex/hooks.json` hooks, the host on top doesn't matter: Apple
+Because everything runs through the same `~/.claude/settings.json`
+hooks, the host on top doesn't matter: Apple
 Terminal, iTerm2, Ghostty, Warp, the embedded terminal of VS Code or
 Cursor — they all behave the same.
 
 Not supported: the browser version of Claude at claude.ai, and any
-agent that isn't Claude Code or Codex (GitHub Copilot Chat, Gemini CLI,
+agent that isn't Claude Code (Codex, GitHub Copilot Chat, Gemini CLI,
 Aider, etc.).
 
 ## Features
@@ -83,7 +80,7 @@ Aider, etc.).
 
 ### Hook integration
 
-- **One-click install / uninstall** for both Claude Code and Codex CLI hook
+- **One-click install / uninstall** for the Claude Code hook
   settings, performed via safe JSON merge so your existing hooks are kept
   intact
 - **Unix Domain Socket IPC** with length-prefixed JSON framing for every
@@ -153,7 +150,7 @@ A standard macOS preferences window with eight tabs:
 | Themes | Built-in + user themes, import / apply / delete |
 | Appearance | Pet rendering options |
 | Bindings | Global theme binding |
-| Hooks | Claude Code / Codex hook install state and doctor |
+| Hooks | Claude Code hook install state and doctor |
 | Behavior | Drag snapping, notch / fallback top-bar, terminal, and diagnostic preferences |
 | Notifications | Per-category banner toggles |
 | About | Version, build, and credits |
@@ -215,10 +212,9 @@ an Intel binary; build from source on an Intel Mac.
    - run once from Terminal: `xattr -dr com.apple.quarantine /Applications/Hopet.app`
 
 On first launch the app automatically installs hooks for every
-recognized AI tool (Claude Code, Codex CLI) and copies the
+recognized AI tool (Claude Code) and copies the
 `hopet-emit` helper to `~/.hopet/bin/`. The merge is non-destructive
-— existing hooks in `~/.claude/settings.json` and `~/.codex/hooks.json`
-are preserved. Subsequent launches skip the step if the hooks are
+— existing hooks in `~/.claude/settings.json` are preserved. Subsequent launches skip the step if the hooks are
 already in place.
 
 The **Hooks** tab in Preferences shows install status, runs the

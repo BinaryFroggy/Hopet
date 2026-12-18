@@ -10,7 +10,7 @@
 
 ### 1.1 Project Positioning
 
-**Hopet** is a native macOS desktop pet app designed for developers who work alongside AI command-line assistants (Claude Code, Codex CLI, etc.). It translates the lifecycle of an AI session — from idle, responding and tool calls to needing the user to confirm something or answer a question — into the movements and expressions of a living little pet on the desktop, so that a single glance tells the user "what is the AI doing right now, and does it need me?"
+**Hopet** is a native macOS desktop pet app designed for developers who work alongside AI command-line assistants (Claude Code). It translates the lifecycle of an AI session — from idle, responding and tool calls to needing the user to confirm something or answer a question — into the movements and expressions of a living little pet on the desktop, so that a single glance tells the user "what is the AI doing right now, and does it need me?"
 
 ### 1.2 Core Capabilities
 
@@ -18,9 +18,8 @@ In the table below, v0.1 means "must ship in the MVP"; v0.2+ means designed, wit
 
 | Capability | v0.1 | v0.2+ |
 | --- | --- | --- |
-| State-aware animation (idle / responding / thinking / tool-use / permission-prompt / ask-user / completed; the error-interrupted enum value is kept but its event source is disabled, see the note in §7.1) | ✅ Full Claude Code pipeline + most of Codex (except ask-user / error-interrupted) | — |
+| State-aware animation (idle / responding / thinking / tool-use / permission-prompt / ask-user / completed; the error-interrupted enum value is kept but its event source is disabled, see the note in §7.1) | ✅ Full Claude Code pipeline | — |
 | Claude Code hooks integration | ✅ | ✅ |
-| Codex CLI hooks integration | ✅ 6 hooks (SessionStart / UserPromptSubmit / Pre&PostToolUse / PermissionRequest / Stop), via `~/.codex/hooks.json` | ✅ |
 | Dynamic Notch on notched displays + fallback top bar on models without a notch | ✅ | ✅ |
 | Desktop pet (**one global pet**: aggregates all AI tools and all sessions) | ✅ | ✅ |
 | Session bubbles (**vertical stack pinned above the pet's head + ScrollView**, each bubble = 1 active session) | ✅ Shows cwd / title / latest reply / state badge / state duration by default | ✅ |
@@ -60,7 +59,7 @@ In the table below, v0.1 means "must ship in the MVP"; v0.2+ means designed, wit
 | --- | --- |
 | **Hopet.app** | The user-facing main app, providing pet rendering, the management panel, and the notch bar UI. |
 | **HopetCore** | The daemon subsystem built into the app's main process, responsible for IPC, the session state machine, and event dispatch. |
-| **Session** | An active AI CLI session (one running instance of Claude Code / Codex), uniquely identified by `sessionId`. |
+| **Session** | An active AI CLI session (one running instance of Claude Code), uniquely identified by `sessionId`. |
 | **PetInstance** | The single global pet rendering instance. Its state is aggregated from all active sessions across all AI tools. |
 | **SessionBubble** | A session bubble placed around the pet, bound 1:1 to a Session, carrying metadata such as cwd / title / state duration. |
 | **ThemePackage** | A theme package, containing animation resources and manifest.json. |
@@ -79,7 +78,6 @@ In the table below, v0.1 means "must ship in the MVP"; v0.2+ means designed, wit
 flowchart TD
     subgraph L1["① Ingress layer"]
         CC["Claude Code hooks"]
-        CX["Codex CLI hooks"]
         MCP["Future: custom MCP"]
     end
     subgraph L2["② Daemon layer HopetCore"]
@@ -260,8 +258,8 @@ Actual tabs: `Overview · Themes · Appearance · Bindings · Hooks · Behavior 
 
 ### 5.7 HookKit/ (hook tooling)
 
-- `HookScriptTemplates` (caseless enum) — hook dictionaries for Claude Code / Codex (generated in-process, no longer shipped as an embedded resource)
-- `HookInstaller` — writes to / reverse-removes from `~/.claude/settings.json` and `~/.codex/hooks.json`; also cleans up the `[notify]` block v0.1 left in `~/.codex/config.toml`; uninstall logic lives inside `HookInstaller` (no separate `HookUninstaller` class)
+- `HookScriptTemplates` (caseless enum) — hook dictionaries for Claude Code (generated in-process, no longer shipped as an embedded resource)
+- `HookInstaller` — writes to / reverse-removes from `~/.claude/settings.json`; uninstall logic lives inside `HookInstaller` (no separate `HookUninstaller` class)
 - `HookDoctor` — diagnoses whether hooks are correctly installed and executable
 
 ### 5.8 Models/ (shared value types)
@@ -285,7 +283,6 @@ All core models are `Codable` Swift `struct`s that can be serialized directly to
 ```swift
 enum AITool: String, Codable, CaseIterable {
     case claudeCode = "claude-code"
-    case codex       = "codex"
     case custom      // reserved: user-defined integrations
 }
 ```
@@ -321,8 +318,6 @@ public struct Session: Codable, Identifiable, Hashable, Sendable {
 `PendingPermission` contains `requestId / toolName / command / filePath / plan`; when `toolName == "ExitPlanMode"` it carries the trimmed plan markdown and the bubble renders a plan-approval card (its expanded height differs from a normal allow/deny card by nearly 200 pt, which is why `SessionPendingKind` lists it as a separate case).
 
 `PendingAskUser` contains `requestId / questions: [AskUserQuestionItem] / originalToolInputJSON: Data`; after the user answers, `answers = { question: answer }` is merged into `originalToolInputJSON` and written back synchronously as `updatedInput`, which Claude treats as the result of the AskUserQuestion tool.
-
-The Codex VSCode / Cursor extensions do not trigger `~/.codex/hooks.json`; Hopet uses `CodexVscodeSessionWatcher` to read-only watch the local `~/.codex/sessions/**/rollout-*.jsonl` files, mapping `task_started / user_message / function_call / function_call_output / task_complete / turn_aborted` to the same set of `StateEvent`s and handing them to `EventRouter`. This path only drives state display: it does not generate `permission_ask` and provides no synchronous reply for permission approvals; the extension's own approval prompts are still handled by Codex VSCode / Cursor.
 
 ### 6.3 PetState
 
@@ -612,7 +607,7 @@ Hopet does not require an ack; hook scripts can simply fire and forget, and fail
   "properties": {
     "schema":      { "const": 1 },
     "sessionId":   { "type": "string", "minLength": 1 },
-    "tool":        { "enum": ["claude-code", "codex", "custom"] },
+    "tool":        { "enum": ["claude-code", "custom"] },
     "event":       {
       "enum": [
         "session_start", "session_end",
@@ -637,7 +632,7 @@ Hopet does not require an ack; hook scripts can simply fire and forget, and fail
 
 To avoid quote/newline/backslash injection risks when building JSON through shell string concatenation, HopetHookKit copies a **statically linked Swift CLI tool**, `hopet-emit`, to `~/.hopet/bin/hopet-emit` when the app installs hooks. Its responsibilities are narrow:
 
-1. Read the raw Claude/Codex hook JSON from stdin
+1. Read the raw Claude hook JSON from stdin
 2. Merge it with the command-line arguments into a valid `StateEvent` JSON (using `JSONEncoder`, never string concatenation)
 3. Write it as a length-prefixed frame to `~/.hopet/run/hopetd.sock`
 4. If the socket does not exist or the write fails, exit 0 silently; never block the AI's main flow
@@ -645,7 +640,7 @@ To avoid quote/newline/backslash injection risks when building JSON through shel
 Invocation interface:
 
 ```text
-hopet-emit --tool <claude-code|codex> --event <event-kind>
+hopet-emit --tool <claude-code> --event <event-kind>
             [--require <field>=<value> ...]
             [--exclude <field>=<value> ...]
             < hook_payload.json
@@ -731,67 +726,9 @@ In the `StateEvent.payload` sent to the socket, `hopet-emit` **keeps only the fo
 
 Authoritative source: `payloadKeyAllowlist` in `Sources/hopet-emit/main.swift`. This is consistent with the privacy boundary in §10.3.
 
-### 8.5 Codex Hook Script Examples (official hooks integrated since v0.2)
+### 8.5 Codex Hooks (removed)
 
-Since Codex CLI 0.129.0-alpha, Codex exposes a fine-grained lifecycle hook system nearly identical to Claude's. To enable it: set `[features] codex_hooks = true` in `~/.codex/config.toml`; hook registrations are written to `~/.codex/hooks.json`, whose top-level structure has exactly the same shape as Claude's `settings.json.hooks` dictionary (`{ "hooks": { <EventName>: [{ "hooks": [{ "type": "command", "command": "...", "timeout": <s> }] }] } }`). Since v0.2, Hopet integrates with these hooks directly, replacing v0.1's `[notify]` completion notification.
-
-#### 8.5.1 `~/.codex/hooks.json` Snippet (merged automatically by HopetHookKit)
-
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "~/.hopet/bin/hopet-emit --tool codex --event session_start", "timeout": 30 }] }
-    ],
-    "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "~/.hopet/bin/hopet-emit --tool codex --event user_prompt", "timeout": 30 }] }
-    ],
-    "PreToolUse": [
-      { "hooks": [{ "type": "command", "command": "~/.hopet/bin/hopet-emit --tool codex --event pre_tool_use", "timeout": 30 }] }
-    ],
-    "PostToolUse": [
-      { "hooks": [{ "type": "command", "command": "~/.hopet/bin/hopet-emit --tool codex --event post_tool_use", "timeout": 30 }] }
-    ],
-    "PermissionRequest": [
-      { "hooks": [{ "type": "command", "command": "~/.hopet/bin/hopet-emit --tool codex --event permission_ask", "timeout": 590 }] }
-    ],
-    "Stop": [
-      { "hooks": [{ "type": "command", "command": "~/.hopet/bin/hopet-emit --tool codex --event stop", "timeout": 30 }] }
-    ]
-  }
-}
-```
-
-The merge strategy is the same as for Claude: append Hopet's marker entries and keep entries already registered by other tools (clawd-on-desk, etc.); uninstalling removes only commands carrying the hopet marker. The `PermissionRequest` timeout is given a large enough value (≈10 minutes) to let the user take their time deciding.
-
-#### 8.5.2 How `hopet-emit` Handles Codex Payload Differences
-
-The detailed field difference table is in [hooks-and-priority.md §1.2](./hooks-and-priority.md#12-codex-cli-the-6-subscribed-hooks-v02). On the `--tool codex` path, `hopet-emit` does two additional things:
-
-1. **Silent exit on `stop_hook_active=true`**: like Claude, Codex's Stop hook has a self-recursion guard flag; it must exit early to avoid infinite recursion
-2. **`session_id` fallback**: Codex often sends an empty `session_id`, but `transcript_path` looks like `rollout-<isoDateUtc>-<uuid>.jsonl`, and the UUID in the filename is stable and unique. When the sid is empty, the uuid is extracted from transcript_path, formed into `codex-<uuid>`, and written back into the payload, so EventRouter's `anon-` prefix logic does not drop it as a subagent
-
-#### 8.5.3 Codex Capability Boundaries
-
-| State | Detectable? | Event source |
-| --- | --- | --- |
-| `idle` | ✅ | SessionStart |
-| `responding` / `thinking` | ✅ | UserPromptSubmit + `ThinkingTimer` 8 s upgrade |
-| `tool-use` | ✅ | PreToolUse / PostToolUse |
-| `permission-prompt` | ✅ | PermissionRequest (synchronous reply) |
-| `completed` | ✅ | Stop |
-| `ask-user` | ❌ | Codex has no built-in AskUserQuestion tool |
-| `error-interrupted` | ❌ | Codex does not split out error hooks (also disabled on Claude, see the note in §7.1) |
-
-**Migration: the `~/.codex/config.toml [notify]` block written by older Hopet versions** is cleaned up automatically on install (identified by the `# >>> hopet-managed >>>` / `# <<< hopet-managed <<<` guard lines) to avoid double-sending stop events.
-
-#### 8.5.4 Codex VSCode / Cursor Local Rollout Watching
-
-Main sessions of the Codex VSCode / Cursor extensions do not trigger `~/.codex/hooks.json`. At launch, the Hopet app additionally uses `CodexVscodeSessionWatcher` to scan and incrementally read `~/.codex/sessions/**/rollout-*.jsonl`, ingesting only main sessions where `session_meta.originator == "codex_vscode"` or `source == "vscode"`, and `thread_source != "subagent"`.
-
-The mapping is limited to non-blocking states: `task_started / user_message` → `user_prompt`, `function_call / custom_tool_call` → `pre_tool_use`, the last `function_call_output / custom_tool_call_output` → `post_tool_use`, `task_complete / turn_aborted` → `stop`. The initial scan reads only the metadata at the head of the file and the recent events at its tail, to avoid fully decoding large rollout files on the main thread.
-
-Permission approval is not part of this path: `exec_command` in a rollout may carry `sandbox_permissions = "require_escalated"` and `justification`, but there is no synchronous decision channel. Hopet therefore does not show interactive approval bubbles for the Codex VSCode / Cursor extensions; Allow / Deny / Handoff are still handled by the extension's own UI.
+Codex was removed as a session source: the Claude-only fork needs no `~/.codex` access, so the Codex CLI hooks, the `~/.codex/hooks.json` / `config.toml` installer and the Codex VSCode / Cursor rollout watcher are gone. Importing Codex pet packages as themes is unaffected (see features.md).
 
 ---
 
@@ -862,7 +799,7 @@ None of these are in the current v0.1/v0.2 scope.
 
 ### 10.1 Sandbox
 
-- v0.1 **does not enable the App Sandbox** (it needs to write `~/.claude/settings.json` and `~/.codex/config.toml` and create a socket), and is distributed un-notarized with an ad-hoc signature.
+- v0.1 **does not enable the App Sandbox** (it needs to write `~/.claude/settings.json` and create a socket), and is distributed un-notarized with an ad-hoc signature.
 - v0.2 considers Sandbox + User-Selected File Access; hook installation would change to guiding the user to drag in the config files.
 
 ### 10.2 Network
@@ -994,7 +931,7 @@ The pet is globally unique, and the bubble column is a **vertical stack pinned a
 
 ### 12.5 About "free-form message input in bubbles" — a feature not done in v0.1
 
-Pet bubbles **do not provide** an entry point for "typing freely on an idle session and injecting it into Claude/Codex". The reason is that macOS has no clean, general-purpose path for reverse stdin injection:
+Pet bubbles **do not provide** an entry point for "typing freely on an idle session and injecting it into Claude". The reason is that macOS has no clean, general-purpose path for reverse stdin injection:
 
 | Candidate approach | Status |
 | --- | --- |
@@ -1027,10 +964,8 @@ Both are left for evaluation in later versions. The v0.1 boundary is clear:
 **Must-have**:
 
 - [x] Core: SocketServer + FrameCodec + EventRouter + SessionRegistry + SessionStateMachine + PetAggregator + ThinkingTimer + CompletedDecayTimer
-- [x] `hopet-emit` Swift CLI helper: length-prefixed JSON frames, allowlist field filtering, Codex `stop_hook_active` / `session_id` fallback, Stop hook extracts `assistant_message` from the transcript
+- [x] `hopet-emit` Swift CLI helper: length-prefixed JSON frames, allowlist field filtering, Stop hook extracts `assistant_message` from the transcript
 - [x] Claude Code hooks: SessionStart / SessionEnd / UserPromptSubmit / Pre&PostToolUse (including AskUserQuestion `--require` / `--exclude` routing) / PostToolUseFailure / PermissionRequest / Stop / StopFailure (authoritative list in [hooks-and-priority.md §1.1](./hooks-and-priority.md#11-subscribed-claude-code-hooks); Notification is no longer registered)
-- [x] Codex CLI hooks: SessionStart / UserPromptSubmit / Pre&PostToolUse / PermissionRequest / Stop (written to `~/.codex/hooks.json`; install clears the legacy `[notify]` block from `~/.codex/config.toml`)
-- [x] Codex VSCode / Cursor extension state watching: read-only `~/.codex/sessions/**/rollout-*.jsonl`, shows only the non-blocking lifecycle; extension permission approvals are not taken over
 - [x] Built-in Hopi theme (8 state animations with 21 or 28 frames; sprite sheets sliced by `scripts/build-pet-animation.py`)
 - [x] Single global PetInstance + SwiftUI frame animation + aggregated state switching
 - [x] SessionBubble rendering: **vertical stack pinned above the pet's head + ScrollView**, cwd / title / state / stateDurationPhrase, leader highlight, automatic expansion for Permission / AskUser / ExitPlanMode

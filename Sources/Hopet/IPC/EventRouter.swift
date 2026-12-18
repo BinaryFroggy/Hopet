@@ -72,7 +72,7 @@ public final class EventRouter {
         let sid = event.sessionId.hopetShortId
         let evt = event.event.rawValue
         // Listener soft switch: drop events when the user has turned off this tool's toggle in the Hooks tab.
-        // Hooks remain registered in ~/.claude/settings.json / ~/.codex/hooks.json; this only mutes.
+        // Hooks remain registered in ~/.claude/settings.json; this only mutes.
         if !isToolListening(event.tool) {
             HopetLog.trace("skip", "reason=listener-off sid=\(sid) evt=\(evt) tool=\(event.tool.rawValue)")
             return
@@ -118,7 +118,7 @@ public final class EventRouter {
         do {
             let raw = try Self.decoder.decode(StateEvent.self, from: data)
             // Listener soft switch: when toggled off, release the connection immediately so hopet-emit gets EOF and outputs `{}`;
-            // Claude/Codex then use their built-in UI (permission/askUser aren't lost) and the bubble stays completely silent.
+            // Claude then uses its built-in UI (permission/askUser aren't lost) and the bubble stays completely silent.
             if !isToolListening(raw.tool) {
                 HopetLog.trace("skip-raw",
                     "reason=listener-off tool=\(raw.tool.rawValue) evt=\(raw.event.rawValue) sid=\(raw.sessionId.hopetShortId)")

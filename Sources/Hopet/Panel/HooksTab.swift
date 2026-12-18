@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Listener settings: one toggle per tool, acting as a soft mute (a compromise approach).
-/// Hooks are already written to ~/.claude/settings.json / ~/.codex/hooks.json at app launch;
+/// Hooks are already written to ~/.claude/settings.json at app launch;
 /// these toggles do not touch the hook files themselves. When off, EventRouter silently drops events,
 /// and SceneRouter immediately clears that tool's bubbles that have no pending decision; bubbles still holding
 /// permission/askUser stay until the user decides. See preferences.md §3 / §6.1 / §11.6.

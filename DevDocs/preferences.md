@@ -14,7 +14,7 @@ Extend the existing Preferences window with three capabilities, reachable direct
 
 1. **Pet management**: choose which pet theme is active; support uploading custom themes (one GIF per PetState + a theme name), parsing the GIFs at runtime as the animation for each state.
 2. **Appearance**: Light / Dark / System.
-3. **Listener settings**: check which AI terminals to listen to (Claude Code / Codex …); Claude Code is checked by default.
+3. **Listener settings**: check which AI terminals to listen to (Claude Code); Claude Code is checked by default.
 
 These settings are persisted to `~/.hopet/config.json` and restored on launch.
 
@@ -25,7 +25,7 @@ These settings are persisted to `~/.hopet/config.json` and restored on launch.
 - Customizing `accentOverrides` and `glyphs` in custom themes.
 - Editing custom theme author metadata, version numbers, signatures.
 
-> The earlier §1.2 entry "Codex listener install reports unimplemented" no longer applies: Codex CLI 0.129+ exposes a public hook system, `HookInstaller.install(.codex)` now really writes 6 hooks to `~/.codex/hooks.json`, and the listener toggle soft-mutes it the same way as Claude (see §6 / §11.6).
+> Codex was removed as a session source: the Claude-only fork needs no `~/.codex` access, so the Codex CLI hooks, the `~/.codex/hooks.json` / `config.toml` installer and the Codex VSCode / Cursor rollout watcher are gone. Importing Codex pet packages as themes is unaffected (see features.md).
 
 ---
 
@@ -56,7 +56,7 @@ Listener settings stay in the **Hooks** tab rather than getting a new tab, to av
 |---|---|---|
 | Pet management | Enhance `ThemesTab` | Add "Import Theme…" button, custom theme list items, Delete button; render the theme preview first frame with `FrameAnimationView` (replacing the 🦭 placeholder); wrap per the §11 pixel style spec |
 | Appearance | New `AppearanceTab` | Single picker (Light / Dark / System), applied live; rendered per the §11 pixel style spec |
-| Listener settings | Rework `HooksTab` | Collapse the Install/Uninstall button pair into a toggle list; Claude Code on by default; Codex shown, but if the underlying install fails it is non-fatal and the UI reverts to unchecked with a hint; rendered per the §11 pixel style spec |
+| Listener settings | Rework `HooksTab` | Collapse the Install/Uninstall button pair into a toggle list; Claude Code on by default; rendered per the §11 pixel style spec |
 
 Overview keeps the pet status summary and session list, and provides quick Display toggles; Behavior keeps the more complete runtime preference groups. Bindings benefits naturally from `themes.themes` gaining user theme entries and needs no change.
 
@@ -119,8 +119,7 @@ Persisted to `HopetPaths.configFile` = `~/.hopet/config.json`.
   "appearance": "system",          // "light" | "dark" | "system"
   "activeThemeId": "hopi.default",
   "listeners": {
-    "claudeCode": true,
-    "codex": true
+    "claudeCode": true
   }
 }
 ```
@@ -131,7 +130,7 @@ Field constraints:
 - `appearance`: only the three enum strings are accepted; unknown values fall back to `"system"`.
 - `activeThemeId`: if at launch it points to a nonexistent theme (after the user deleted the directory), fall back to `"hopi.default"`.
 - `listeners.claudeCode` defaults to `true`; written as `true` when the config is first created, matching §1.1 "Claude Code checked by default".
-- `listeners.codex` defaults to `true` (Codex hooks have landed and are enabled the same as Claude). `AITool.custom` is on by default, is not stored in HopetConfig and has no toggle in the Hooks tab, so future extension tools do not silently drop events.
+- `AITool.custom` is on by default, is not stored in HopetConfig and has no toggle in the Hooks tab, so future extension tools do not silently drop events.
 
 Add `Sources/Hopet/Core/HopetConfig.swift`: a pure Codable value type + static `load()` / `save()`, falling back on errors rather than throwing.
 
@@ -251,7 +250,7 @@ Whether filled manually or by auto-scan, both end up on the same persistence pat
    - Uses `[DefaultTheme.hopi]` as the base.
    - Scans `~/.hopet/themes/*/manifest.json` and builds user `ThemePackage`s (with 8 `.gifFile(url:)` each).
    - `activeThemeId = config.activeThemeId`; if the id is not in `themes`, fall back to `"hopi.default"` and write back to the config.
-5. **Call `HookInstaller.install/uninstall` according to `config.listeners`**: only change things when the current install state differs from the config, to avoid rewriting `~/.claude/settings.json` on every launch. A failure on the Codex path only does `HopetLog.warn` and does not affect launch.
+5. **Call `HookInstaller.install/uninstall` according to `config.listeners`**: only change things when the current install state differs from the config, to avoid rewriting `~/.claude/settings.json` on every launch. A failure only does `HopetLog.warn` and does not affect launch.
 6. Afterwards: SocketServer / pet window startup etc. stay as they are.
 
 ### §6.2 ConfigStore (@MainActor ObservableObject)
@@ -342,7 +341,7 @@ The table below reflects the implementation status of this spec in code. `§5.3.
 | `Sources/Hopet/Panel/PreferencesPaneScaffold.swift` | New | ✅ |
 | `Sources/Hopet/Panel/ThemesTab.swift` | Modified | ✅ Import / Apply / Delete |
 | `Sources/Hopet/Panel/AppearanceTab.swift` | New | ✅ |
-| `Sources/Hopet/Panel/HooksTab.swift` | Modified | ✅ `PixelToggle` list + Doctor; Codex now really installs to `~/.codex/hooks.json` |
+| `Sources/Hopet/Panel/HooksTab.swift` | Modified | ✅ `PixelToggle` list + Doctor |
 | `Sources/Hopet/Panel/BindingsTab.swift` | Modified | ✅ Global theme `Picker(.menu)` |
 | `Sources/Hopet/Panel/OverviewTab.swift` | Modified | ✅ Pet status summary + quick Display toggles (`pet.visible` / `notch.enabled`) |
 | `Sources/Hopet/Panel/BehaviorTab.swift` | New | ✅ Notch visibility wired to runtime; other Toggle / Segmented items are still planned |
@@ -376,7 +375,6 @@ Passing `swift build` is only the entry bar; UI changes must be verified locally
 7. **Listener toggle**:
    - Uncheck Claude Code → `HookDoctor` shows not installed, and the hopet section in `~/.claude/settings.json` is removed.
    - Re-check → reinstalled.
-   - Checking Codex does not crash the UI (the underlying install reports unimplemented, the UI shows "Codex will be enabled in v0.3" and keeps the checked state written to config).
 8. **Persistence**:
    - Fully modify all three settings → restart the App → all restored.
 9. **Fallback tolerance**:

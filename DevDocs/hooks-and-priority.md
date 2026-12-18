@@ -68,53 +68,9 @@ StopFailure → error
 >
 > Note 2: `error` events **no longer change** `PetState`. In real Claude usage, `PostToolUseFailure` includes non-zero exits from commands like `grep`/`head` and fires far too often; switching the seal to `error-interrupted` every time would make users think the session had failed. The code now makes `error` only trigger `cancelPending` (clearing any pending permission/answer bubble) while leaving the current `PetState` unchanged (see the comments in `SessionStateMachine.swift`). The `errorInterrupted` state value is kept, to be re-enabled once a real "session-level error" event source appears.
 
-### 1.2 Codex CLI: The 6 Subscribed Hooks (v0.2+)
+### 1.2 Codex CLI (removed)
 
-Starting with Codex CLI 0.129.0-alpha, Codex exposes a fine-grained lifecycle hook system nearly identical to Claude's (enable it with `[features] codex_hooks = true` in `~/.codex/config.toml`; config file `~/.codex/hooks.json`, with the same shape as Claude's `hooks` dictionary). Starting with v0.2, Hopet hooks into this system directly, replacing the `[notify]` completion notification that was all v0.1 had.
-
-```
-SessionStart → session_start
-UserPromptSubmit → user_prompt
-PreToolUse → pre_tool_use
-PostToolUse → post_tool_use
-PermissionRequest → permission_ask
-Stop → stop
-```
-
-Codex currently **does not expose** these events that Claude has, so Hopet does not subscribe to them and relies on other paths on the IPC side as a fallback:
-
-- `SessionEnd` — replaced by the "reclaim after 60 minutes with no events" path in architecture §7.3
-- `AskUserQuestion` — Codex has no such built-in tool; question scenarios are carried by `PermissionRequest`
-- `PostToolUseFailure` / `StopFailure` — Codex does not split out error events
-- `Notification` / `Compact` / `Subagent*` / `Task*` — Codex does not emit these
-
-**Payload naming differences**:
-
-| Field | Claude | Codex | hopet-emit handling |
-| --- | --- | --- | --- |
-| Event name | `hookEventName` (camelCase) | `hook_event_name` (snake_case) | Not read (not in the allowlist) |
-| session id | `session_id` | `session_id` (**often an empty string**) | On the Codex path, when empty, falls back to extracting the uuid from the `transcript_path`'s `rollout-<date>-<uuid>.jsonl` as `codex-<uuid>` |
-| Tool-related | `tool_name` / `tool_input` / `tool_use_id` | Same | Reuses the allowlist directly |
-| Stop recursion guard | — | `stop_hook_active` (when true, must exit silently, otherwise it recurses) | On the Codex path, `exit 0` once detected |
-
-**Permission reply format**: Codex matches Claude, outputting `{ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow"|"deny", message? } } }`; `hopet-emit.emitDecision()` works as-is.
-
-> Known UX caveat: if, on the same machine, Codex `hooks.json` has `PermissionRequest` registered by multiple tools (e.g., clawd-on-desk), multiple hooks receive the event concurrently and each requests a decision. Hopet's merge strategy keeps other tools' entries (it only appends/uninstalls its own marker lines) and does not proactively clean up others — the priority among multiple deciders is determined by Codex's internal rules.
-
-### 1.3 Local Session Watching for the Codex VSCode / Cursor Extension
-
-The Codex VSCode / Cursor extension does not go through `~/.codex/hooks.json`, so the CLI hook chain does not receive lifecycle events from the extension's main sessions. After launch, the Hopet app additionally watches `~/.codex/sessions/**/rollout-*.jsonl` read-only, filters for main sessions where `session_meta.originator == "codex_vscode"` or `source == "vscode"` and `thread_source != "subagent"`, and bridges the local JSONL events into the same `EventRouter`:
-
-```
-task_started → user_prompt
-user_message → user_prompt (refreshes prompt/title)
-function_call / custom_tool_call → pre_tool_use
-last function_call_output / custom_tool_call_output → post_tool_use
-task_complete → stop
-turn_aborted → stop (assistant_message = "Turn aborted")
-```
-
-This path is not a synchronous hook: permission approvals inside the extension are still handled by Codex VSCode / Cursor itself; Hopet does not show an interactive approval card, nor does it write back an Allow / Deny / Handoff decision; `permission_ask` continues to come only from Codex CLI hooks. Even if the rollout shows `sandbox_permissions = "require_escalated"` on an `exec_command`, Hopet treats it as ordinary `tool-use`.
+Codex was removed as a session source: the Claude-only fork needs no `~/.codex` access, so the Codex CLI hooks, the `~/.codex/hooks.json` / `config.toml` installer and the Codex VSCode / Cursor rollout watcher are gone. Importing Codex pet packages as themes is unaffected (see features.md).
 
 ---
 

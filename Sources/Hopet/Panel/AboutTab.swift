@@ -14,7 +14,7 @@ struct AboutTab: View {
                         Text("v0.1.0 · MVP")
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(.secondary)
-                        Text("Maps Claude Code & Codex session lifecycle to a desktop pet.")
+                        Text("Maps Claude Code session lifecycle to a desktop pet.")
                             .font(.system(size: 11, design: .monospaced))
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: 360)

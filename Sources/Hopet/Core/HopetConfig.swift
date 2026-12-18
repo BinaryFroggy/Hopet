@@ -32,11 +32,9 @@ public struct HopetConfig: Codable, Equatable, Sendable {
     /// See preferences.md §11.6.
     public struct Listeners: Codable, Equatable, Sendable {
         public var claudeCode: Bool
-        public var codex: Bool
 
-        public init(claudeCode: Bool = true, codex: Bool = true) {
+        public init(claudeCode: Bool = true) {
             self.claudeCode = claudeCode
-            self.codex = codex
         }
 
         /// `.custom` defaults to enabled, matching the EventRouter fallback: tools unknown to v0.1
@@ -45,14 +43,12 @@ public struct HopetConfig: Codable, Equatable, Sendable {
             get {
                 switch tool {
                 case .claudeCode: return claudeCode
-                case .codex:      return codex
                 case .custom:     return true
                 }
             }
             set {
                 switch tool {
                 case .claudeCode: claudeCode = newValue
-                case .codex:      codex = newValue
                 case .custom:     break
                 }
             }

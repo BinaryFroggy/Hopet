@@ -1,10 +1,10 @@
 # Hopet · Agent Collaboration Guidelines
 
-This file is the single authoritative guideline for AI coding agents (Claude Code / Codex CLI, etc.) working in the Hopet repository. `CLAUDE.md` references this file via `@AGENTS.md`; rule changes are made only in this file.
+This file is the single authoritative guideline for AI coding agents (Claude Code, etc.) working in the Hopet repository. `CLAUDE.md` references this file via `@AGENTS.md`; rule changes are made only in this file.
 
 ## 0. Project
 
-A macOS desktop AI pet that maps the session lifecycle of Claude Code / Codex CLI onto desktop states. Swift 5.10 / macOS 14+ / SwiftPM. Two executable targets: `Hopet` (the app) and `hopet-emit` (the hook delivery CLI).
+A macOS desktop AI pet that maps the session lifecycle of Claude Code onto desktop states. Swift 5.10 / macOS 14+ / SwiftPM. Two executable targets: `Hopet` (the app) and `hopet-emit` (the hook delivery CLI).
 
 ## 1. Documentation
 
@@ -26,7 +26,7 @@ Sources live in `Sources/Hopet/`, organized into directories by responsibility:
 | `Core/`    | State machine, aggregator, session registry, logging, paths, timers (pure logic, unit-testable) |
 | `Models/`  | Value types, enums, Codable data structures                                         |
 | `IPC/`     | Unix Domain Socket, length-prefixed frames, synchronous hook channel                |
-| `HookKit/` | Merge-install and uninstall of Claude / Codex hook settings                         |
+| `HookKit/` | Merge-install and uninstall of Claude hook settings                                 |
 | `Pet/`     | Desktop pet NSPanel, bubble layout and rendering, permission / AskUser interaction  |
 | `Notch/`   | Three-state notch bar rendering and fallback top bar                                |
 | `Panel/`   | Preferences panel tab skeleton                                                      |
