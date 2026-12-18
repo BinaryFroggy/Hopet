@@ -16,8 +16,6 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/Swift-5.10-F05138.svg?logo=swift&logoColor=white" alt="Swift 5.10" />
   <img src="https://img.shields.io/badge/macOS-14%2B-000000.svg?logo=apple&logoColor=white" alt="macOS 14+" />
-  <img src="https://img.shields.io/badge/Apple%20Silicon%20%7C%20Intel-555555.svg?logo=apple&logoColor=white" alt="Apple Silicon | Intel" />
-  <img src="https://img.shields.io/badge/release-v0.1.2-6f42c1.svg" alt="Release v0.1.2" />
   <img src="https://img.shields.io/badge/SwiftPM-compatible-brightgreen.svg" alt="SwiftPM compatible" />
   <img src="https://img.shields.io/badge/SwiftUI-AppKit-007AFF.svg" alt="SwiftUI + AppKit" />
 </p>
@@ -42,7 +40,7 @@ Hopet lifts the agent lifecycle out of the command line and makes it
 clearer, and a little friendlier — adding a touch of order, and warmth,
 to the long hours you spend pairing with an AI.
 
-The release ships with the built-in **Hopi** theme: a cute pixel-art
+The app ships with the built-in **Hopi** theme: a cute pixel-art
 seal with one animation per state. Prefer a different pet? Import one with
 a name and eight GIFs, or import a Codex pet folder or ZIP archive directly.
 
@@ -80,8 +78,8 @@ Aider, etc.).
 
 ### Hook integration
 
-- **One-click install / uninstall** for the Claude Code hook
-  settings, performed via safe JSON merge so your existing hooks are kept
+- **Automatic hook install** on first launch, performed via safe JSON
+  merge so your existing hooks in `~/.claude/settings.json` are kept
   intact
 - **Unix Domain Socket IPC** with length-prefixed JSON framing for every
   event delivered from the CLI helper into the app
@@ -99,9 +97,8 @@ Aider, etc.).
 - **Floating `NSPanel`** that lives above your windows without stealing
   focus, joins every Space, and stays out of `⌘Tab` cycling
 - **Sprite animations** driven by the active theme — eight bundled
-  animations for the Hopi theme, swapped via a short cross-dissolve on
-  state changes
-- **Drag-to-move** with persisted position
+  animations for the Hopi theme
+- **Drag-to-move**, kept within the visible area of the current screen
 - **Inline interaction bubbles** — permission prompts expand into an
   Allow / Deny / Defer-to-terminal card; AskUserQuestion expands into a
   per-question answer card with options plus a free-text fallback
@@ -146,12 +143,12 @@ A standard macOS preferences window with six tabs:
 
 | Tab | Purpose |
 | --- | --- |
-| Overview | Pet status snapshot and active session list |
+| Overview | Pet status, active sessions, and pet / notch visibility |
 | Themes | Built-in + user themes, import / apply / delete |
-| Appearance | Pet rendering options |
-| Hooks | Claude Code hook install state and doctor |
+| Appearance | Light, dark, or follow-system display mode |
+| Hooks | Claude Code listener toggle and hook Doctor |
 | Behavior | Notch bar and fallback top-bar toggles |
-| About | Version, build, and credits |
+| About | Version and feedback link |
 
 **Show notch bar** is the same shared setting in the **Display** card of
 **Overview** and the **Notch** card of **Behavior**, and takes effect
@@ -196,29 +193,18 @@ exact animation shipped with the app, in priority order.
 
 ## Install
 
-Requirements: macOS 14+ on Apple Silicon. The v0.1.2 DMG does not ship
-an Intel binary; build from source on an Intel Mac.
+This fork does not publish release builds yet. Build from source (see
+below) on any Mac running macOS 14 or later.
 
-1. Download `Hopet-0.1.2.dmg` from the
-   [Releases page](https://github.com/BinaryFroggy/Hopet/releases/latest).
-2. Open the DMG and drag **Hopet** into **Applications**.
-3. The release is **ad-hoc signed** (no Apple Developer ID). On first
-   launch macOS will block it with _"Hopet" can't be opened because Apple
-   cannot check it for malicious software._ To bypass:
-   - **Right-click** Hopet.app in Applications → **Open** → **Open** in
-     the confirmation dialog, **or**
-   - run once from Terminal: `xattr -dr com.apple.quarantine /Applications/Hopet.app`
-
-On first launch the app automatically installs hooks for every
-recognized AI tool (Claude Code) and copies the
+On first launch the app installs its Claude Code hooks and copies the
 `hopet-emit` helper to `~/.hopet/bin/`. The merge is non-destructive
-— existing hooks in `~/.claude/settings.json` are preserved. Subsequent launches skip the step if the hooks are
-already in place.
+— existing hooks in `~/.claude/settings.json` are preserved. Subsequent
+launches skip the step if the hooks are already in place.
 
-The **Hooks** tab in Preferences shows install status, runs the
-diagnostic Doctor, and offers per-tool listener toggles for soft-muting
-events without touching the hook files (events are simply dropped at the
-EventRouter entry point).
+The **Hooks** tab in Preferences has a single listener toggle that
+soft-mutes Claude Code events without touching the hook files (events
+are dropped when they reach the app), and a **Doctor** that checks the
+socket, the hook settings, and the `hopet-emit` binary.
 
 Want a custom pet? Open the **Themes** tab and click _Import Theme…_. Give
 it a name and supply eight matching animation GIFs, or select a Codex pet
@@ -236,16 +222,29 @@ swift build                      # compile only
 swift run hopet-emit --help      # inspect the CLI helper's flags
 ```
 
+To package an app bundle, run `scripts/build-release.sh`. It writes an
+ad-hoc signed `dist/Hopet.app` and `dist/Hopet-<version>.dmg` for the
+host architecture (`--universal` needs a full Xcode install). Because
+the app has no Developer ID signature, macOS blocks the first launch;
+right-click the app → **Open**, or run
+`xattr -dr com.apple.quarantine /Applications/Hopet.app`.
+
 ## Architecture & protocol
 
-- [DevDocs/architecture.md](./DevDocs/architecture.md) — state machine,
-  aggregator, IPC framing, and module boundaries
-- [DevDocs/features.md](./DevDocs/features.md) — feature inventory and UI
-  behavior in depth
-- [DevDocs/hooks-and-priority.md](./DevDocs/hooks-and-priority.md) — hook
-  event schema and priority resolution
-- [DevDocs/preferences.md](./DevDocs/preferences.md) — preference keys
-  and theme import contract
+These documents date from the v0.1 design phase. Where they disagree
+with the code, the code is correct; aligning them is tracked in this
+fork's issues.
+
+- [DevDocs/architecture.md](./DevDocs/architecture.md) — the original
+  v0.1 design: module layout, data model, session state machine, IPC
+  framing, and storage layout
+- [DevDocs/features.md](./DevDocs/features.md) — the v0.1 feature
+  specification, including features that were planned but not built
+- [DevDocs/hooks-and-priority.md](./DevDocs/hooks-and-priority.md) — the
+  Claude Code hook events Hopet subscribes to, `PetState` priority, and
+  the multi-session aggregation rules
+- [DevDocs/preferences.md](./DevDocs/preferences.md) — the preferences
+  window design, its pixel style, and the custom theme file format
 
 ## Acknowledgments
 
