@@ -28,7 +28,7 @@ Sources live in `Sources/Hopet/`, organized into directories by responsibility:
 | `IPC/`     | Unix Domain Socket, length-prefixed frames, synchronous hook channel                |
 | `HookKit/` | Merge-install and uninstall of Claude hook settings                                 |
 | `Pet/`     | Desktop pet NSPanel, bubble layout and rendering, permission / AskUser interaction  |
-| `Notch/`   | Three-state notch bar rendering and fallback top bar                                |
+| `Notch/`   | Collapsed / expanded notch bar and fallback top bar                                 |
 | `Panel/`   | Preferences panel tab skeleton                                                      |
 | `Theme/`   | Theme packages, color tokens                                                        |
 
@@ -40,25 +40,25 @@ New files belong in the most fitting existing directory; do not introduce new la
 - Public types and APIs explicitly declare `public`; module-internal code defaults to `internal` and omits the keyword.
 - Prefer a caseless `enum` as the namespace for collections of utilities and algorithms, see `HopetLog`, `SessionStateMachine`, `HopetPaths`. Do not use empty `struct`s or global functions.
 - Annotate UI-facing aggregators and controllers with `@MainActor`, see `PetAggregator`.
-- Cross-module asynchronous state uses Combine `PassthroughSubject` / `CurrentValueSubject`; avoid exposing `@Published` directly.
+- Cross-module event streams use Combine `PassthroughSubject` / `CurrentValueSubject`. `ObservableObject` stores consumed by SwiftUI expose state through `@Published`, see `SessionRegistry`.
 
 ### 2.3 Implementation Trade-offs
 
 - Do not implement features that cannot be completed; prefer removing them.
 - Do not introduce abstractions for hypothetical future needs. Three similar code blocks are better than a premature protocol.
 - Error handling happens only at system boundaries (user input, socket decoding, external settings files). Inside a module, trust the caller and do not write defensive `guard`s.
-- All logging goes through `HopetLog`. Use `HopetLog.trace(tag:_:)` for terminal event-stream tracing and `.info / .warn / .error` for structured logging. `print` is forbidden.
+- In the app target, all logging goes through `HopetLog`: `HopetLog.trace(_:_:)` for terminal event-stream tracing, `.info / .warn / .error` for structured logging, and no `print`. `hopet-emit` writes its hook reply to stdout.
 
 ### 2.4 IPC and Hook Protocol
 
 - Cross-process messages always use length-prefixed JSON frames, with encoding and decoding centralized in `IPC/`. Business code must not assemble bytes itself.
-- A new hook field requires first updating the field table in `DevDocs/hooks-and-priority.md`, then changing the flag parsing in `hopet-emit` and the settings merge in `HookKit`. Code and docs go in the same PR.
+- A new hook field requires updating the hook table in `DevDocs/hooks-and-priority.md` §1 and the `allowedKeys` allow-list in `hopet-emit`. Code and docs go in the same PR.
 - Synchronous replies for Permission Allow/Deny and AskUserQuestion are a protocol-level commitment. Changes to these two paths must preserve compatibility across terminal hosts.
 
 ## 3. Testing and Building
 
 - Build: `swift build`. Run the app: `swift run Hopet`. Run the CLI: `swift run hopet-emit --help`.
-- `swift build` must pass before committing. Pure-logic changes under `Core/` should add unit tests in `test/`; the state machine, aggregator and frame decoding are high-priority test targets.
+- `swift build` must pass before committing; CI runs `swift build` and `swift test`. Pure-logic changes under `Core/` should add unit tests in `test/`; the state machine, aggregator and frame decoding are high-priority test targets.
 - Do not introduce external dependencies. `dependencies: []` in `Package.swift` is an intentional constraint. A new dependency must be justified in the PR description and approved by a human.
 
 ## 4. Commit Conventions
@@ -103,7 +103,7 @@ Do not invent types not listed in the table. Removing a feature uses `refactor` 
 
 The scope aligns with a source directory or responsibility and is all lowercase. Allowed values:
 
-`app` · `core` · `models` · `ipc` · `hookkit` · `pet` · `notch` · `panel` · `theme` · `emit` · `docs` · `build`
+`app` · `core` · `models` · `ipc` · `hookkit` · `pet` · `notch` · `panel` · `theme` · `emit` · `docs` · `build` · `test`
 
 Changes spanning multiple scopes leave the scope empty; `(*)` or `(all)` must not be used.
 
@@ -132,13 +132,13 @@ Changes spanning multiple scopes leave the scope empty; `(*)` or `(all)` must no
 Recommended:
 
 ```
-feat(pet): add soap-bubble visuals and burst transition
+feat(pet): highlight the bubble of the session driving the pet
 
-Replace the flat circle with a layered gradient and animate state
-changes with a brief burst. Permission and AskUser bubbles stay
-pinned until resolved.
+With several sessions open, users could not tell which one the pet's
+state came from. The leader bubble now gets a bold stroke in the
+current pet state color.
 
-See DevDocs/features.md §4.3.
+See DevDocs/features.md §3.5.3.
 ```
 
 ```
@@ -180,7 +180,7 @@ WIP                                # WIP commits are not accepted
 ## 5. AI Agent Collaboration Rules
 
 - Read the relevant `DevDocs/` sections before changing code. The semantics of the state machine, aggregator and hook protocol live in the docs; changing them by intuition may break cross-session invariants.
-- Do not create new `*.md` files unless a human explicitly asks for it. New content should be merged into existing `DevDocs/` documents.
+- Do not create new `*.md` files unless a human explicitly asks for it; new content is merged into existing `DevDocs/` documents. The exception is `DevDocs/GLOSSARY.md` and `DevDocs/adr/`, created lazily per `DevDocs/agents/domain.md`.
 - UI changes must be verified locally: start the process with `swift run Hopet` and trigger the corresponding hook path; confirm the behavior before marking the work complete. A passing `swift build` does not count as verification.
 - High-risk operations require explicit human confirmation: deleting files, renaming directories, changing the `Package.swift` topology, changing hook protocol fields.
 
@@ -196,9 +196,9 @@ To add / replace the animation assets of a `PetState`:
    - Full image 2240 × 720 (21 frames) or 2240 × 960 (28 frames)
    - The seal body shares a common baseline across all frames, with horizontal center cx deviation ≤ 8 pixels (the script validates and warns)
 2. Run `scripts/build-pet-animation.py <state>` (use a kebab-case slug, e.g. `ask-user`, `tool-use`, `permission-prompt`)
-3. Register the corresponding `PetState` in the `animations` dictionary in `Sources/Hopet/Theme/DefaultTheme.swift`:
+3. Map the `PetState` to its directory in the `suffix` dictionary of `hopiAnimations()` in `Sources/Hopet/Theme/DefaultTheme.swift`:
    ```swift
-   .askUser: FrameAnimation(resourceDirectory: "Resources/Themes/Hopi/seal-ask-user", framesPerSecond: 8)
+   .askUser: "seal-ask-user",
    ```
 4. Once `swift build` passes, verify locally per item 3 of §5 that the animation plays in the corresponding state.
 
@@ -224,4 +224,4 @@ Default five-role vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `
 
 ### Domain docs
 
-Single-context, rooted in `DevDocs/` (`DevDocs/GLOSSARY.md` + `DevDocs/adr/`). See `DevDocs/agents/domain.md`.
+Single-context, rooted in `DevDocs/`. See `DevDocs/agents/domain.md`.
