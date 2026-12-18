@@ -20,7 +20,7 @@ public enum FrameCodec {
         while buffer.count - cursor >= 4 {
             let lengthSlice = buffer[(buffer.startIndex + cursor)..<(buffer.startIndex + cursor + 4)]
             let length = lengthSlice.withUnsafeBytes { raw -> UInt32 in
-                raw.load(as: UInt32.self).bigEndian
+                raw.loadUnaligned(as: UInt32.self).bigEndian
             }
             guard length <= maxPayloadBytes else {
                 // Frame too large → discard the entire buffer
