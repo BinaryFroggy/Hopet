@@ -33,6 +33,11 @@ let package = Package(
         .executableTarget(
             name: "hopet-emit",
             path: "Sources/hopet-emit"
+        ),
+        .testTarget(
+            name: "HopetTests",
+            dependencies: ["Hopet"],
+            path: "test/HopetTests"
         )
     ]
 )

@@ -51,3 +51,6 @@ emit-debug.log
 
 # Local drafts and experiment output
 tmp/
+
+# Local security audit reports (public repo: keep out of git)
+.security/
