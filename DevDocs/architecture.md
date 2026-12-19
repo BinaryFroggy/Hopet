@@ -387,7 +387,6 @@ public struct PermissionResponse: Codable, Sendable {
 struct PetInstance: Identifiable {
     let id: UUID                       // rendering instance id
     var themeId: String
-    var screenPosition: CGPoint        // center coordinate of the pet itself
     var visible: Bool
     var aggregatedState: PetState      // highest-priority state among all active sessions (see §7.4)
     var drivenBySessionId: String?     // the session currently driving the animation (its bubble is highlighted)

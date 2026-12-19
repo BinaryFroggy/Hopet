@@ -51,6 +51,7 @@ public final class SceneRouter {
         self.petWindowController = PetWindowController(
             registry: registry,
             themes: themes,
+            configStore: configStore,
             inputCoordinator: coordinator
         )
         self.notchController = NotchWindowController(

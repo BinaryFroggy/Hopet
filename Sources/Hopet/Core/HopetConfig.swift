@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Source of truth for user preferences, persisted at `HopetPaths.configFile` (`~/.hopet/config.json`).
@@ -7,17 +8,22 @@ public struct HopetConfig: Codable, Equatable, Sendable {
     public var appearance: Appearance
     public var activeThemeId: String
     public var listeners: Listeners
+    /// Bottom-left origin of the pet window where the user last dropped it, in global screen coordinates.
+    /// nil until the first drag; optional so configs written before it existed still decode. See features.md §3.3.2.
+    public var petPosition: CGPoint?
 
     public init(
         version: Int = 1,
         appearance: Appearance = .system,
         activeThemeId: String = "hopi.default",
-        listeners: Listeners = .init()
+        listeners: Listeners = .init(),
+        petPosition: CGPoint? = nil
     ) {
         self.version = version
         self.appearance = appearance
         self.activeThemeId = activeThemeId
         self.listeners = listeners
+        self.petPosition = petPosition
     }
 
     public static let `default` = HopetConfig()

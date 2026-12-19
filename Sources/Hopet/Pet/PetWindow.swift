@@ -24,7 +24,7 @@ public final class PetWindow: NSPanel {
         self.hasShadow = false
         self.level = NSWindow.Level(Int(CGWindowLevelForKey(.floatingWindow)) + 1)
         self.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
-        self.isMovableByWindowBackground = true
+        self.isMovableByWindowBackground = false
         self.hidesOnDeactivate = false
         self.contentView = contentView
         self.title = "Hopet"
@@ -37,11 +37,11 @@ public final class PetWindow: NSPanel {
     /// Both dragging and programmatic frame changes pass through here. Fully constrains the window to the current screen's visibleFrame (minus menu bar / dock).
     /// An extra `horizontalEdgeInset` margin is kept horizontally so the seal has some breathing room from the screen edge.
     /// When the window is larger than visibleFrame it no longer insists on fitting, only on staying in bounds.
-    private static let horizontalEdgeInset: CGFloat = 30
+    static let horizontalEdgeInset: CGFloat = 30
 
     /// Pure clamp function: given a rect and visibleFrame, locks the rect into the visible area using horizontalEdgeInset.
     /// AppKit coordinates have y pointing up: visible.minY is the top of the dock, maxY is the bottom of the menu bar.
-    private static func clamp(_ rect: NSRect, into visible: NSRect) -> NSRect {
+    static func clamp(_ rect: NSRect, into visible: NSRect) -> NSRect {
         var r = rect
         if r.width + horizontalEdgeInset * 2 <= visible.width {
             r.origin.x = min(max(r.origin.x, visible.minX + horizontalEdgeInset),
@@ -53,14 +53,30 @@ public final class PetWindow: NSPanel {
         return r
     }
 
-    /// isMovableByWindowBackground dragging calls setFrameOrigin directly, bypassing constrainFrameRect,
+    /// Dragging calls setFrameOrigin directly, bypassing constrainFrameRect,
     /// so it must be intercepted here for all four sides to be clamped.
+    /// Clamps to the screen under the proposed frame's center rather than self.screen, so the pet can be dragged onto another display.
     public override func setFrameOrigin(_ point: NSPoint) {
-        super.setFrameOrigin(constrainFrameRect(NSRect(origin: point, size: frame.size), to: self.screen).origin)
+        super.setFrameOrigin(clampedToSealScreen(NSRect(origin: point, size: frame.size)).origin)
     }
 
     public override func setFrame(_ frameRect: NSRect, display flag: Bool) {
-        super.setFrame(constrainFrameRect(frameRect, to: self.screen), display: flag)
+        super.setFrame(clampedToSealScreen(frameRect), display: flag)
+    }
+
+    private func clampedToSealScreen(_ rect: NSRect) -> NSRect {
+        constrainFrameRect(rect, to: PetWindow.screen(containing: PetWindow.sealCenter(of: rect)) ?? self.screen)
+    }
+
+    /// The seal is pinned to the window bottom, above `PetStageView.petBottomPadding`.
+    static func sealCenter(of rect: NSRect) -> NSPoint {
+        NSPoint(x: rect.midX, y: rect.minY + PetStageView.petBottomPadding + PetBadgeView.renderedSize / 2)
+    }
+
+    /// nil when the point is off every screen (e.g. a saved position on a display that has since been unplugged);
+    /// callers then fall back to self.screen / NSScreen.main.
+    private static func screen(containing point: NSPoint) -> NSScreen? {
+        NSScreen.screens.first { $0.frame.contains(point) }
     }
 
     /// System paths (zoom / display switching / NSWindowRestoration) + setFrame/setFrameOrigin all go through this.

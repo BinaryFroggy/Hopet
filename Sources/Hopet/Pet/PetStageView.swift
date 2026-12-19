@@ -19,6 +19,10 @@ public struct PetStageView: View {
     /// Called when the window's required height changes (bubbles added/removed / pending expanded/collapsed). PetWindowController
     /// resizes the NSPanel accordingly while keeping origin.y fixed, so the seal's bottom stays pinned and the top grows with content.
     let onStageHeightChange: (CGFloat) -> Void
+    /// Dragging the seal moves the whole window. The controller reads the global mouse location itself, so the
+    /// gesture only reports phases: window-local coordinates shift as the window moves and would feed back.
+    let onPetDragChanged: () -> Void
+    let onPetDragEnded: () -> Void
 
     @State private var now: Date = Date()
     @State private var scrollMetrics = ScrollMetrics()
@@ -59,7 +63,7 @@ public struct PetStageView: View {
     /// Vertical spacing between bubbles.
     private static let interBubbleSpacing: CGFloat = 6
     /// Margin between the pet and the window bottom. After clamping to the screen bottom, this is the safe distance between the seal and the dock.
-    private static let petBottomPadding: CGFloat = 30
+    static let petBottomPadding: CGFloat = 30
 
     public init(
         registry: SessionRegistry,
@@ -67,7 +71,9 @@ public struct PetStageView: View {
         onResolvePermission: @escaping (String, String, String, String?) -> Void,
         onResolveAskUser: @escaping (String, String, [String: String], Bool) -> Void,
         onDismiss: @escaping (String) -> Void = { _ in },
-        onStageHeightChange: @escaping (CGFloat) -> Void = { _ in }
+        onStageHeightChange: @escaping (CGFloat) -> Void = { _ in },
+        onPetDragChanged: @escaping () -> Void = {},
+        onPetDragEnded: @escaping () -> Void = {}
     ) {
         self.registry = registry
         self.themes = themes
@@ -75,6 +81,8 @@ public struct PetStageView: View {
         self.onResolveAskUser = onResolveAskUser
         self.onDismiss = onDismiss
         self.onStageHeightChange = onStageHeightChange
+        self.onPetDragChanged = onPetDragChanged
+        self.onPetDragEnded = onPetDragEnded
     }
 
     private var pet: PetInstance {
@@ -216,6 +224,12 @@ public struct PetStageView: View {
             PetBadgeView(
                 state: pet.aggregatedState,
                 theme: themes.activeTheme
+            )
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 3)
+                    .onChanged { _ in onPetDragChanged() }
+                    .onEnded { _ in onPetDragEnded() }
             )
 
             Spacer().frame(height: PetStageView.petBottomPadding)

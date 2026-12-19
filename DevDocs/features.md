@@ -141,10 +141,11 @@ Hopet has **exactly one pet globally**, shared by all active sessions of all AI 
 
 #### 3.3.2 Position and Dragging
 
-- On launch, reads `lastPosition` from `config.json`; on first launch the pet defaults to the bottom right of the main screen
-- Long press for 0.2s to enter drag mode; the pet stays where it is released (edge snapping is not implemented)
-- When the pet is dragged, **the session bubbles follow** (keeping the surrounding geometry)
-- When dragged off-screen it is automatically clamped back into the visible area
+- On launch, reads `petPosition` from `config.json`; on first launch the pet defaults to the bottom right of the main screen
+- Drag the seal itself (≥ 3 pt of movement) to move the window; the pet stays where it is released and the position is saved to `config.json` (edge snapping is not implemented). Bubbles are not drag handles, so their buttons keep working
+- When the pet is dragged, **the session bubbles follow** (they live in the same window)
+- Bubbles grow the window upward. If the pet sits too close to the menu bar for them, the window is temporarily pushed down; the pet returns to where it was dropped once the bubbles shrink
+- The window is clamped to the visible area of the screen under the seal, so it can be dragged onto another display but never off-screen
 
 #### 3.3.3 When There Are No Active Sessions
 
@@ -157,7 +158,7 @@ The pet stays visible as idle (serving as a window to "glance at the current sta
 | Mouse hover | The view layer has no tooltip yet (planned) |
 | Left-click the pet itself | No action in v0.1 (formerly used for "start new session", removed) |
 | Right-click the pet | The view layer has no context menu yet (planned; the menu bar icon serves as the fallback entry point) |
-| Long press (≥ 0.2 s) | Enters dragging (window position follows, bubble ScrollView moves in sync) |
+| Drag the pet | Moves the window (bubbles move with it); the drop position is saved |
 | **Left-click a bubble** | Does not "expand into a large card" — a bubble's expanded state is driven entirely by `Session.pendingKind` (Permission / AskUserQuestion / ExitPlanMode); with no pending item it is the fixed default card (title / cwd / latest reply / status badge / state duration) |
 | ✕ in the bubble's top right | Manually dismisses this session bubble (if a genuinely live session is closed by mistake, it is cold-rebuilt on its next state event) |
 

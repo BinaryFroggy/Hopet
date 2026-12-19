@@ -118,7 +118,8 @@ Persisted to `HopetPaths.configFile` = `~/.hopet/config.json`.
   "activeThemeId": "hopi.default",
   "listeners": {
     "claudeCode": true
-  }
+  },
+  "petPosition": [1500, 25]        // optional; written after the first drag
 }
 ```
 
@@ -128,6 +129,7 @@ Field constraints:
 - `appearance`: only the three enum strings are accepted; unknown values fall back to `"system"`.
 - `activeThemeId`: if at launch it points to a nonexistent theme (after the user deleted the directory), fall back to `"hopi.default"`.
 - `listeners.claudeCode` defaults to `true`; written as `true` when the config is first created, matching §1.1 "Claude Code checked by default".
+- `petPosition`: optional bottom-left origin `[x, y]` of the pet window in global screen coordinates, written when a drag ends (see features.md §3.3.2). Absent means "bottom right of the main screen". A position on a disconnected display is clamped back onto the main screen.
 - `AITool.custom` is on by default, is not stored in HopetConfig and has no toggle in the Hooks tab, so future extension tools do not silently drop events.
 
 Add `Sources/Hopet/Core/HopetConfig.swift`: a pure Codable value type + static `load()` / `save()`, falling back on errors rather than throwing.

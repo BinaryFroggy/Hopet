@@ -19,12 +19,7 @@ public final class SessionRegistry: ObservableObject {
     }
 
     public init() {
-        self.pet = PetInstance(screenPosition: Self.defaultPosition())
-    }
-
-    /// Default position of the global pet. If position persistence is added later, it will read from ConfigStore.
-    private static func defaultPosition() -> CGPoint {
-        CGPoint(x: 1400, y: 200)
+        self.pet = PetInstance()
     }
 
     // MARK: - Mutations
